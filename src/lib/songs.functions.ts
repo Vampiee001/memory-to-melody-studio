@@ -85,9 +85,10 @@ export const generateAudio = createServerFn({ method: "POST" })
       .update({ audio_status: "composing", audio_error: null })
       .eq("id", data.projectId)
       .neq("audio_status", "composing")
+      .eq("consent", true)
       .select("*")
       .maybeSingle();
-    if (!claimed) return { ok: false as const, error: "A song is already being composed for this project." };
+    if (!claimed) return { ok: false as const, error: "Cannot start audio generation: check project access, consent, and whether generation is already running." };
     if (claimed.beat_source === "uploaded") {
       await sb.from("projects").update({ audio_status: claimed.audio_path ? "ready" : "none" }).eq("id", claimed.id);
       return { ok: false as const, error: "The music provider can't sing over an uploaded beat. Use your beat as the song audio, or switch to a generated beat." };
@@ -103,14 +104,14 @@ export const generateAudio = createServerFn({ method: "POST" })
       const path = `${context.userId}/${claimed.id}/${Date.now()}.mp3`;
       const { error: upErr } = await sb.storage.from("audio").upload(path, new Uint8Array(bytes), { contentType: "audio/mpeg" });
       if (upErr) throw new Error(upErr.message);
-      if (claimed.audio_path && claimed.audio_path !== claimed.beat_path) await sb.storage.from("audio").remove([claimed.audio_path]);
-      // New audio invalidates any previous master.
-      await sb.from("projects").update({ audio_status: "ready", audio_path: path, stage: "audio", mastering_status: "none", mastered_path: null, mastering_engine: null }).eq("id", claimed.id);
+      // Preserve previous audio; only report success after the new pointer is saved.
+      const { data: saved, error: saveError } = await sb.from("projects").update({ audio_status: "ready", audio_path: path, stage: "audio", mastering_status: "none", mastered_path: null, mastering_engine: null }).eq("id", claimed.id).eq("audio_status", "composing").select("id").maybeSingle();
+      if (saveError || !saved) throw new Error("Could not save generated audio.");
       return { ok: true as const };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Audio generation failed. Please try again.";
       console.error("generateAudio", e);
-      await sb.from("projects").update({ audio_status: "failed", audio_error: msg }).eq("id", claimed.id);
+      await sb.from("projects").update({ audio_status: claimed.audio_path ? "ready" : "failed", audio_error: msg }).eq("id", claimed.id).eq("audio_status", "composing");
       return { ok: false as const, error: msg };
     }
   });
