@@ -171,7 +171,7 @@ export const generateBeat = createServerFn({ method: "POST" })
     if (!provider.isConfigured()) return { ok: false as const, error: "No beat-generation provider is configured. See Settings." };
     const sb = context.supabase;
     const { data: p } = await sb.from("projects").update({ beat_status: "generating", beat_error: null })
-      .eq("id", data.projectId).neq("beat_status", "generating").eq("consent", true).select("*").maybeSingle();
+      .eq("id", data.projectId).eq("user_id", context.userId).neq("beat_status", "generating").eq("consent", true).select("*").maybeSingle();
     if (!p) return { ok: false as const, error: "A beat is already being generated." };
     const prompt = p.music_prompt || [p.genre, p.mood, "instrumental beat"].filter(Boolean).join(", ");
     try {
@@ -183,13 +183,13 @@ export const generateBeat = createServerFn({ method: "POST" })
       const { data: saved, error: saveError } = await sb.from("projects").update({
         beat_status: "ready", beat_source: "generated", beat_path: path, beat_mime: "audio/mpeg",
         beat_file_name: "generated-beat.mp3", beat_rights: { kind: "generated", provider: provider.label },
-      }).eq("id", p.id).eq("beat_status", "generating").select("id").maybeSingle();
+      }).eq("id", p.id).eq("user_id", context.userId).eq("beat_status", "generating").eq("updated_at", p.updated_at).select("id").maybeSingle();
       if (saveError || !saved) throw new Error("Could not save generated asset.");
       return { ok: true as const };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Beat generation failed. Please try again.";
       console.error("generateBeat failed");
-      await sb.from("projects").update({ beat_status: p.beat_path ? "ready" : "failed", beat_error: msg }).eq("id", p.id);
+      await sb.from("projects").update({ beat_status: p.beat_path ? "ready" : "failed", beat_error: msg }).eq("id", p.id).eq("user_id", context.userId).eq("beat_status", "generating").eq("updated_at", p.updated_at);
       return { ok: false as const, error: msg };
     }
   });
@@ -202,7 +202,7 @@ export const generateCover = createServerFn({ method: "POST" })
     const provider = coverProviders["lovable-image"];
     if (!provider.isConfigured()) return { ok: false as const, error: "No image-generation provider is configured." };
     const sb = context.supabase;
-    const { data: p } = await sb.from("projects").select("*").eq("id", data.projectId).single();
+    const { data: p } = await sb.from("projects").select("*").eq("id", data.projectId).eq("user_id", context.userId).single();
     if (!p) return { ok: false as const, error: "Project not found" };
     let reference: { data: Uint8Array; mediaType: string; name: string } | undefined;
     if (data.referenceMediaId) {
@@ -213,7 +213,7 @@ export const generateCover = createServerFn({ method: "POST" })
       if (!blob || blob.size > 4_000_000) return { ok: false as const, error: "Reference photo unavailable or too large." };
       if (blob) reference = { data: new Uint8Array(await blob.arrayBuffer()), mediaType: m.mime_type, name: m.file_name };
     }
-    const { data: coverClaim, error: coverClaimError } = await sb.from("projects").update({ cover_status: "generating", cover_error: null }).eq("id", p.id).eq("consent", true).neq("cover_status", "generating").select("id").maybeSingle();
+    const { data: coverClaim, error: coverClaimError } = await sb.from("projects").update({ cover_status: "generating", cover_error: null }).eq("id", p.id).eq("user_id", context.userId).eq("consent", true).neq("cover_status", "generating").select("id,updated_at").maybeSingle();
     if (coverClaimError || !coverClaim) return { ok: false as const, error: "Cover generation unavailable: check consent or an existing request." };
     const prompt = `Square album cover artwork for an original song titled "${p.title}". Mood: ${p.mood ?? "warm"}. Genre: ${p.genre ?? "any"}. ${
       p.concept ? `Story: ${p.concept}. ` : ""}Cinematic, painterly, emotionally warm. Leave clean negative space in the lower third for a title. Do NOT render any text, letters or logos.${
@@ -224,13 +224,13 @@ export const generateCover = createServerFn({ method: "POST" })
       const { error } = await sb.storage.from("covers").upload(path, bytes, { contentType: "image/png" });
       if (error) throw new Error(error.message);
       // Retain prior cover until a separate reviewed cleanup.
-      const { data: saved, error: saveError } = await sb.from("projects").update({ cover_status: "art_ready", cover_art_path: path, cover_source: "generated" }).eq("id", p.id).eq("cover_status", "generating").select("id").maybeSingle();
+      const { data: saved, error: saveError } = await sb.from("projects").update({ cover_status: "art_ready", cover_art_path: path, cover_source: "generated" }).eq("id", p.id).eq("user_id", context.userId).eq("cover_status", "generating").eq("updated_at", coverClaim.updated_at).select("id").maybeSingle();
       if (saveError || !saved) throw new Error("Could not save generated asset.");
       return { ok: true as const, path };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Cover generation failed. Please try again.";
       console.error("generateCover failed");
-      await sb.from("projects").update({ cover_status: p.cover_art_path ? "art_ready" : "failed", cover_error: msg }).eq("id", p.id);
+      await sb.from("projects").update({ cover_status: p.cover_art_path ? "art_ready" : "failed", cover_error: msg }).eq("id", p.id).eq("user_id", context.userId).eq("cover_status", "generating").eq("updated_at", coverClaim.updated_at);
       return { ok: false as const, error: msg };
     }
   });
@@ -243,9 +243,9 @@ export const masterWithService = createServerFn({ method: "POST" })
     const provider = masteringProviders["mastering-api"];
     if (!provider.isConfigured()) return { ok: false as const, error: "No external mastering service is connected." };
     const sb = context.supabase;
-    const { data: p } = await sb.from("projects").select("*").eq("id", data.projectId).single();
+    const { data: p } = await sb.from("projects").select("*").eq("id", data.projectId).eq("user_id", context.userId).single();
     if (!p?.audio_path) return { ok: false as const, error: "There's no audio to master yet." };
-    const { data: masterClaim, error: masterClaimError } = await sb.from("projects").update({ mastering_status: "processing", mastering_error: null }).eq("id", p.id).eq("consent", true).neq("mastering_status", "processing").select("id").maybeSingle();
+    const { data: masterClaim, error: masterClaimError } = await sb.from("projects").update({ mastering_status: "processing", mastering_error: null }).eq("id", p.id).eq("user_id", context.userId).eq("consent", true).neq("mastering_status", "processing").select("id,updated_at").maybeSingle();
     if (masterClaimError || !masterClaim) return { ok: false as const, error: "Mastering unavailable: check consent or an existing request." };
     try {
       const signed = await sb.storage.from("audio").createSignedUrl(p.audio_path, 3600);
@@ -255,12 +255,12 @@ export const masterWithService = createServerFn({ method: "POST" })
       const { error } = await sb.storage.from("audio").upload(path, new Uint8Array(bytes), { contentType: "audio/wav" });
       if (error) throw new Error(error.message);
       // Retain prior master until a separate reviewed cleanup.
-      const { data: saved, error: saveError } = await sb.from("projects").update({ mastering_status: "ready", mastered_path: path, mastering_engine: provider.id, mastering_source: p.audio_path }).eq("id", p.id).eq("mastering_status", "processing").select("id").maybeSingle();
+      const { data: saved, error: saveError } = await sb.from("projects").update({ mastering_status: "ready", mastered_path: path, mastering_engine: provider.id, mastering_source: p.audio_path }).eq("id", p.id).eq("user_id", context.userId).eq("mastering_status", "processing").eq("updated_at", masterClaim.updated_at).select("id").maybeSingle();
       if (saveError || !saved) throw new Error("Could not save generated asset.");
       return { ok: true as const };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Mastering failed. Your original audio is unchanged.";
-      await sb.from("projects").update({ mastering_status: p.mastered_path ? "ready" : "failed", mastering_error: msg }).eq("id", p.id);
+      await sb.from("projects").update({ mastering_status: p.mastered_path ? "ready" : "failed", mastering_error: msg }).eq("id", p.id).eq("user_id", context.userId).eq("mastering_status", "processing").eq("updated_at", masterClaim.updated_at);
       return { ok: false as const, error: msg };
     }
   });
