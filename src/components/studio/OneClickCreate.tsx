@@ -59,7 +59,8 @@ export function OneClickCreate({ project: p, onDone }: { project: Project; onDon
         }
       } else if (k === "audio") {
         if (cur.beat_source === "uploaded" && cur.beat_status === "ready") {
-          await supabase.from("projects").update({ audio_path: cur.beat_path, audio_status: "ready", mastering_status: "none", mastered_path: null }).eq("id", p.id);
+          const { error } = await supabase.from("projects").update({ audio_path: cur.beat_path, audio_status: "ready", mastering_status: "none", mastered_path: null }).eq("id", p.id);
+          if (error) throw error;
           set(k, "done", "Your uploaded beat is used as the song audio. No vocals were added — record them yourself or switch to a generated beat.");
         } else if (!integ?.music[0]?.configured) { set(k, "skipped", "No music provider connected. Export lyrics + prompt from the Audio step."); }
         else {
@@ -81,10 +82,11 @@ export function OneClickCreate({ project: p, onDone }: { project: Project; onDon
         else { await runBasicMaster(cur); set(k, "done", "Basic processing, not professional mastering. Use an external service in the Audio step for a real master."); }
       } else if (k === "package") {
         const r = cur.release as ReleaseMeta;
-        await supabase.from("projects").update({
+        const { error } = await supabase.from("projects").update({
           release: { ...r, track_title: r.track_title || cur.title, language: r.language || cur.language || "English" },
           stage: "release",
         }).eq("id", p.id);
+        if (error) throw error;
         set(k, "done", "Details pre-filled. Add artist, date & credits, then export from the Release step.");
       }
       return true;
@@ -140,6 +142,7 @@ export function OneClickCreate({ project: p, onDone }: { project: Project; onDon
       </ol>
       <div className="flex flex-wrap gap-2">
         {firstFailed && !running && <Button variant="outline" onClick={() => runFrom(firstFailed)}><RotateCcw /> Retry from “{LABELS[firstFailed]}”</Button>}
+        {allDone && steps.audio.s === "skipped" && <p role="status" className="text-sm text-warning">Song brief completed, but no playable song was generated.</p>}
         {allDone && <>
           <Button variant="secondary" onClick={() => onDone(1)}>Edit lyrics</Button>
           <Button variant="secondary" onClick={() => onDone(2)}>Review audio</Button>
