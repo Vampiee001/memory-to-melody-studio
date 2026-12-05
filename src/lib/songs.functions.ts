@@ -110,7 +110,7 @@ export const generateAudio = createServerFn({ method: "POST" })
       return { ok: true as const };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Audio generation failed. Please try again.";
-      console.error("generateAudio", e);
+      console.error("generateAudio failed");
       await sb.from("projects").update({ audio_status: claimed.audio_path ? "ready" : "failed", audio_error: msg }).eq("id", claimed.id).eq("audio_status", "composing");
       return { ok: false as const, error: msg };
     }
@@ -120,7 +120,7 @@ export const submitToDistributor = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: { projectId: string; confirmed: boolean }) => d)
   .handler(async ({ data, context }) => {
-    if (!data.confirmed) return { ok: false as const, error: "Final review confirmation is required." };
+    if (data.confirmed !== true) return { ok: false as const, error: "Final review confirmation is required." };
     const { distributors, ProviderError } = await import("@/lib/providers.server");
     const adapter = distributors["distributor-api"];
     if (!adapter.isConfigured())
@@ -156,7 +156,7 @@ export const generateBeat = createServerFn({ method: "POST" })
     if (!provider.isConfigured()) return { ok: false as const, error: "No beat-generation provider is configured. See Settings." };
     const sb = context.supabase;
     const { data: p } = await sb.from("projects").update({ beat_status: "generating", beat_error: null })
-      .eq("id", data.projectId).neq("beat_status", "generating").select("*").maybeSingle();
+      .eq("id", data.projectId).neq("beat_status", "generating").eq("consent", true).select("*").maybeSingle();
     if (!p) return { ok: false as const, error: "A beat is already being generated." };
     const prompt = p.music_prompt || [p.genre, p.mood, "instrumental beat"].filter(Boolean).join(", ");
     try {
@@ -164,7 +164,7 @@ export const generateBeat = createServerFn({ method: "POST" })
       const path = `${context.userId}/${p.id}/beat-gen-${Date.now()}.mp3`;
       const { error } = await sb.storage.from("audio").upload(path, new Uint8Array(bytes), { contentType: "audio/mpeg" });
       if (error) throw new Error(error.message);
-      if (p.beat_path && p.beat_path !== p.audio_path) await sb.storage.from("audio").remove([p.beat_path]);
+      // Retain prior beat until a separate reviewed cleanup.
       await sb.from("projects").update({
         beat_status: "ready", beat_source: "generated", beat_path: path, beat_mime: "audio/mpeg",
         beat_file_name: "generated-beat.mp3", beat_rights: { kind: "generated", provider: provider.label },
@@ -172,7 +172,7 @@ export const generateBeat = createServerFn({ method: "POST" })
       return { ok: true as const };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Beat generation failed. Please try again.";
-      console.error("generateBeat", e);
+      console.error("generateBeat failed");
       await sb.from("projects").update({ beat_status: "failed", beat_error: msg }).eq("id", p.id);
       return { ok: false as const, error: msg };
     }
@@ -190,13 +190,15 @@ export const generateCover = createServerFn({ method: "POST" })
     if (!p) return { ok: false as const, error: "Project not found" };
     let reference: { data: Uint8Array; mediaType: string; name: string } | undefined;
     if (data.referenceMediaId) {
-      if (!data.referenceConsent) return { ok: false as const, error: "Confirm you have consent to use that photo first." };
+      if (data.referenceConsent !== true || !p.consent) return { ok: false as const, error: "Confirm you have consent to use that photo first." };
       const { data: m } = await sb.from("project_media").select("*").eq("id", data.referenceMediaId).eq("project_id", p.id).single();
       if (!m || m.kind !== "image" || m.mime_type.includes("hei")) return { ok: false as const, error: "Choose a JPG, PNG or WebP photo as reference." };
       const { data: blob } = await sb.storage.from("media").download(m.storage_path);
+      if (!blob || blob.size > 4_000_000) return { ok: false as const, error: "Reference photo unavailable or too large." };
       if (blob) reference = { data: new Uint8Array(await blob.arrayBuffer()), mediaType: m.mime_type, name: m.file_name };
     }
-    await sb.from("projects").update({ cover_status: "generating", cover_error: null }).eq("id", p.id);
+    const { data: coverClaim, error: coverClaimError } = await sb.from("projects").update({ cover_status: "generating", cover_error: null }).eq("id", p.id).eq("consent", true).neq("cover_status", "generating").select("id").maybeSingle();
+    if (coverClaimError || !coverClaim) return { ok: false as const, error: "Cover generation unavailable: check consent or an existing request." };
     const prompt = `Square album cover artwork for an original song titled "${p.title}". Mood: ${p.mood ?? "warm"}. Genre: ${p.genre ?? "any"}. ${
       p.concept ? `Story: ${p.concept}. ` : ""}Cinematic, painterly, emotionally warm. Leave clean negative space in the lower third for a title. Do NOT render any text, letters or logos.${
       reference ? " Use the reference photo only as loose inspiration for colours, setting and atmosphere; stylise it, do not reproduce faces photographically." : ""}`;
@@ -205,12 +207,12 @@ export const generateCover = createServerFn({ method: "POST" })
       const path = `${context.userId}/${p.id}/art-${Date.now()}.png`;
       const { error } = await sb.storage.from("covers").upload(path, bytes, { contentType: "image/png" });
       if (error) throw new Error(error.message);
-      if (p.cover_art_path) await sb.storage.from("covers").remove([p.cover_art_path]);
+      // Retain prior cover until a separate reviewed cleanup.
       await sb.from("projects").update({ cover_status: "art_ready", cover_art_path: path, cover_source: "generated" }).eq("id", p.id);
       return { ok: true as const, path };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Cover generation failed. Please try again.";
-      console.error("generateCover", e);
+      console.error("generateCover failed");
       await sb.from("projects").update({ cover_status: "failed", cover_error: msg }).eq("id", p.id);
       return { ok: false as const, error: msg };
     }
@@ -226,7 +228,8 @@ export const masterWithService = createServerFn({ method: "POST" })
     const sb = context.supabase;
     const { data: p } = await sb.from("projects").select("*").eq("id", data.projectId).single();
     if (!p?.audio_path) return { ok: false as const, error: "There's no audio to master yet." };
-    await sb.from("projects").update({ mastering_status: "processing", mastering_error: null }).eq("id", p.id);
+    const { data: masterClaim, error: masterClaimError } = await sb.from("projects").update({ mastering_status: "processing", mastering_error: null }).eq("id", p.id).eq("consent", true).neq("mastering_status", "processing").select("id").maybeSingle();
+    if (masterClaimError || !masterClaim) return { ok: false as const, error: "Mastering unavailable: check consent or an existing request." };
     try {
       const signed = await sb.storage.from("audio").createSignedUrl(p.audio_path, 3600);
       if (!signed.data) throw new Error("Couldn't share the audio with the mastering service.");
@@ -234,7 +237,7 @@ export const masterWithService = createServerFn({ method: "POST" })
       const path = `${context.userId}/${p.id}/mastered-${Date.now()}.wav`;
       const { error } = await sb.storage.from("audio").upload(path, new Uint8Array(bytes), { contentType: "audio/wav" });
       if (error) throw new Error(error.message);
-      if (p.mastered_path) await sb.storage.from("audio").remove([p.mastered_path]);
+      // Retain prior master until a separate reviewed cleanup.
       await sb.from("projects").update({ mastering_status: "ready", mastered_path: path, mastering_engine: provider.id, mastering_source: p.audio_path }).eq("id", p.id);
       return { ok: true as const };
     } catch (e) {
