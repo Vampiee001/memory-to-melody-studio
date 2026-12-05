@@ -22,6 +22,8 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
   const refresh = useRefreshProject(p.id);
   const update = useProjectUpdate(p.id);
   const { data: integ, isLoading } = useQuery({ queryKey: ["integrations"], queryFn: () => status() });
+  const [localDuration, setLocalDuration] = useState(12);
+  const [localStyle, setLocalStyle] = useState("warm");
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   useEffect(() => () => { if (localUrl) URL.revokeObjectURL(localUrl); }, [localUrl]);
   const [busy, setBusy] = useState(false);
@@ -133,7 +135,9 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
         <div className="space-y-3 rounded-2xl border p-4">
           <h3 className="font-semibold">Free local instrumental sketch</h3>
           <p className="text-sm text-muted-foreground">Create a simple original synthesized melody on this device. No AI credits, vocals or external upload.</p>
-          <Button variant="outline" className="w-full sm:w-auto" onClick={() => setLocalUrl(URL.createObjectURL(new Blob([new Uint8Array(localMelody(p.title + (p.mood ?? "")))], { type: "audio/wav" })))}>Create local melody</Button>
+          <label className="block text-sm">Duration: {localDuration} seconds<input className="block w-full" type="range" min={5} max={30} value={localDuration} onChange={e => setLocalDuration(Number(e.target.value))} /></label>
+          <label className="block text-sm">Melody variation<select className="block w-full rounded border bg-background p-2" value={localStyle} onChange={e => setLocalStyle(e.target.value)}><option value="warm">Variation A</option><option value="bright">Variation B</option><option value="gentle">Variation C</option></select></label>
+          <Button variant="outline" className="w-full sm:w-auto" onClick={() => setLocalUrl(URL.createObjectURL(new Blob([new Uint8Array(localMelody(p.title + (p.mood ?? "") + localStyle, localDuration))], { type: "audio/wav" })))}>Create local melody</Button>
           {localUrl && <><audio controls className="w-full" src={localUrl} aria-label="Local instrumental sketch" /><a className="underline text-sm" href={localUrl} download="local-melody.wav">Download WAV sketch</a></>}
         </div>
         <BeatPanel project={p} beatConfigured={!!integ?.beats[0]?.configured} />
