@@ -148,7 +148,12 @@ const lyria: MusicProvider = {
       } catch {}
       throw new ProviderError(res.status, friendly(res.status, msg));
     }
-    return await res.arrayBuffer();
+    const bytes = await res.arrayBuffer();
+    const b = new Uint8Array(bytes);
+    const id3 = b.length > 10 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33;
+    const frame = b.length > 4 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0;
+    if (!id3 && !frame) throw new ProviderError(502, "Music service did not return recognizable MP3 audio.");
+    return bytes;
   },
 };
 
