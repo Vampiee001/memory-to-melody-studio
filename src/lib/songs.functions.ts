@@ -35,14 +35,14 @@ export const writeSong = createServerFn({ method: "POST" })
     if (!writer.isConfigured()) return { ok: false as const, error: "No AI writing provider is configured. See Settings." };
 
     const images: { data: Uint8Array; mediaType: string }[] = [];
-    for (const m of (media ?? []).filter((m) => m.kind === "image" && m.size_bytes < 4_000_000 && !m.mime_type.includes("hei")).slice(0, 4)) {
+    for (const m of (media ?? []).filter((m) => m.kind === "image" && m.size_bytes < 4_000_000 && ["image/jpeg", "image/png", "image/webp"].includes(m.mime_type)).slice(0, 4)) {
       const { data: blob } = await sb.storage.from("media").download(m.storage_path);
-      if (blob) images.push({ data: new Uint8Array(await blob.arrayBuffer()), mediaType: m.mime_type });
+      if (blob && blob.size <= 4_000_000 && ["image/jpeg", "image/png", "image/webp"].includes(m.mime_type)) images.push({ data: new Uint8Array(await blob.arrayBuffer()), mediaType: m.mime_type });
     }
     const imgs = (media ?? []).filter((m) => m.kind === "image").length;
     const vids = (media ?? []).filter((m) => m.kind === "video");
     const mediaSummary = `${imgs} photo(s) (${images.length} analyzed visually), ${vids.length} video clip(s)${
-      vids.length ? ` named: ${vids.map((v) => v.file_name).join(", ")} (video content NOT analyzed)` : ""
+      vids.length ? ` (video content NOT analyzed; use the user’s written description only)` : ""
     }.`;
     const keep =
       data.mode === "all"
@@ -165,15 +165,16 @@ export const generateBeat = createServerFn({ method: "POST" })
       const { error } = await sb.storage.from("audio").upload(path, new Uint8Array(bytes), { contentType: "audio/mpeg" });
       if (error) throw new Error(error.message);
       // Retain prior beat until a separate reviewed cleanup.
-      await sb.from("projects").update({
+      const { data: saved, error: saveError } = await sb.from("projects").update({
         beat_status: "ready", beat_source: "generated", beat_path: path, beat_mime: "audio/mpeg",
         beat_file_name: "generated-beat.mp3", beat_rights: { kind: "generated", provider: provider.label },
-      }).eq("id", p.id);
+      }).eq("id", p.id).eq("beat_status", "generating").select("id").maybeSingle();
+      if (saveError || !saved) throw new Error("Could not save generated asset.");
       return { ok: true as const };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Beat generation failed. Please try again.";
       console.error("generateBeat failed");
-      await sb.from("projects").update({ beat_status: "failed", beat_error: msg }).eq("id", p.id);
+      await sb.from("projects").update({ beat_status: p.beat_path ? "ready" : "failed", beat_error: msg }).eq("id", p.id);
       return { ok: false as const, error: msg };
     }
   });
@@ -192,7 +193,7 @@ export const generateCover = createServerFn({ method: "POST" })
     if (data.referenceMediaId) {
       if (data.referenceConsent !== true || !p.consent) return { ok: false as const, error: "Confirm you have consent to use that photo first." };
       const { data: m } = await sb.from("project_media").select("*").eq("id", data.referenceMediaId).eq("project_id", p.id).single();
-      if (!m || m.kind !== "image" || m.mime_type.includes("hei")) return { ok: false as const, error: "Choose a JPG, PNG or WebP photo as reference." };
+      if (!m || m.kind !== "image" || !["image/jpeg", "image/png", "image/webp"].includes(m.mime_type)) return { ok: false as const, error: "Choose a JPG, PNG or WebP photo as reference." };
       const { data: blob } = await sb.storage.from("media").download(m.storage_path);
       if (!blob || blob.size > 4_000_000) return { ok: false as const, error: "Reference photo unavailable or too large." };
       if (blob) reference = { data: new Uint8Array(await blob.arrayBuffer()), mediaType: m.mime_type, name: m.file_name };
@@ -208,12 +209,13 @@ export const generateCover = createServerFn({ method: "POST" })
       const { error } = await sb.storage.from("covers").upload(path, bytes, { contentType: "image/png" });
       if (error) throw new Error(error.message);
       // Retain prior cover until a separate reviewed cleanup.
-      await sb.from("projects").update({ cover_status: "art_ready", cover_art_path: path, cover_source: "generated" }).eq("id", p.id);
+      const { data: saved, error: saveError } = await sb.from("projects").update({ cover_status: "art_ready", cover_art_path: path, cover_source: "generated" }).eq("id", p.id).eq("cover_status", "generating").select("id").maybeSingle();
+      if (saveError || !saved) throw new Error("Could not save generated asset.");
       return { ok: true as const, path };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Cover generation failed. Please try again.";
       console.error("generateCover failed");
-      await sb.from("projects").update({ cover_status: "failed", cover_error: msg }).eq("id", p.id);
+      await sb.from("projects").update({ cover_status: p.cover_art_path ? "art_ready" : "failed", cover_error: msg }).eq("id", p.id);
       return { ok: false as const, error: msg };
     }
   });
@@ -238,11 +240,12 @@ export const masterWithService = createServerFn({ method: "POST" })
       const { error } = await sb.storage.from("audio").upload(path, new Uint8Array(bytes), { contentType: "audio/wav" });
       if (error) throw new Error(error.message);
       // Retain prior master until a separate reviewed cleanup.
-      await sb.from("projects").update({ mastering_status: "ready", mastered_path: path, mastering_engine: provider.id, mastering_source: p.audio_path }).eq("id", p.id);
+      const { data: saved, error: saveError } = await sb.from("projects").update({ mastering_status: "ready", mastered_path: path, mastering_engine: provider.id, mastering_source: p.audio_path }).eq("id", p.id).eq("mastering_status", "processing").select("id").maybeSingle();
+      if (saveError || !saved) throw new Error("Could not save generated asset.");
       return { ok: true as const };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Mastering failed. Your original audio is unchanged.";
-      await sb.from("projects").update({ mastering_status: "failed", mastering_error: msg }).eq("id", p.id);
+      await sb.from("projects").update({ mastering_status: p.mastered_path ? "ready" : "failed", mastering_error: msg }).eq("id", p.id);
       return { ok: false as const, error: msg };
     }
   });
