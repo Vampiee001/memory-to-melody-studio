@@ -23,16 +23,20 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
   const { data: integ, isLoading } = useQuery({ queryKey: ["integrations"], queryFn: () => status() });
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
+  const [playbackError, setPlaybackError] = useState(false);
+  const [urlVersion, setUrlVersion] = useState(0);
   const rights = (p.rights_checklist ?? {}) as Record<string, boolean>;
   const music = integ?.music[0];
 
   useEffect(() => {
     let alive = true;
-    if (p.audio_path && p.audio_status === "ready") {
-      supabase.storage.from("audio").createSignedUrl(p.audio_path, 3600).then(({ data }) => alive && setUrl(data?.signedUrl ?? null));
+    setUrl(null);
+    setPlaybackError(false);
+    if (p.audio_path) {
+      supabase.storage.from("audio").createSignedUrl(p.audio_path, 3600).then(({ data, error }) => { if (alive) { setUrl(data?.signedUrl ?? null); setPlaybackError(!!error || !data?.signedUrl); } }).catch(() => { if (alive) setPlaybackError(true); });
     }
     return () => { alive = false; };
-  }, [p.audio_path, p.audio_status]);
+  }, [p.audio_path, p.audio_status, urlVersion]);
 
   async function compose() {
     setBusy(true);
@@ -55,14 +59,14 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-      <section className="surface space-y-5 p-6">
+      <section className="surface min-w-0 space-y-5 p-4 sm:p-6">
         <h2 className="text-2xl font-semibold">Audio</h2>
         {isLoading ? <p className="text-sm text-muted-foreground">Checking music provider…</p> : !music?.configured ? (
           <div className="rounded-2xl border border-warning/50 bg-warning/10 p-4 text-sm">
             <AlertTriangle className="mb-2 size-5 text-warning" />
             <p className="font-semibold">No music-generation provider is set up.</p>
             <p className="mt-1 text-muted-foreground">You can still export your lyrics and music prompt to use in any music tool.</p>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={exportBrief}><Download /> Export lyrics + prompt</Button>
               <Button size="sm" variant="ghost" asChild><Link to="/settings"><Settings /> Settings</Link></Button>
             </div>
@@ -71,6 +75,7 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
           <p className="text-sm text-muted-foreground">Provider: <strong className="text-foreground">{music.label}</strong>. {p.length_sec && p.length_sec > 30 ? "Full-length tracks can take a couple of minutes." : "Clips take about 30–60 seconds."}</p>
         )}
 
+        {playbackError && <div role="alert" className="space-y-2 text-sm"><p>Audio preview unavailable. Your saved file has not been deleted.</p><Button variant="outline" onClick={() => setUrlVersion(v => v + 1)}>Refresh audio link</Button></div>}
         {composing ? (
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-muted p-10 text-center" aria-live="polite">
             <Wave bars={16} className="h-12" />
@@ -80,10 +85,10 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
         ) : p.audio_status === "ready" && url ? (
           <div className="space-y-3 rounded-3xl bg-muted p-5">
             <div className="flex items-center gap-3"><Music2 className="text-gold" /><span className="font-semibold">{p.title}</span></div>
-            <audio controls src={url} className="w-full" aria-label={`Play ${p.title}`} />
+            <audio controls preload="metadata" onError={() => setPlaybackError(true)} src={url} className="w-full max-w-full" aria-label={`Play ${p.title}`} />
             <p className="text-xs text-muted-foreground">{p.audio_path === p.beat_path ? "Source: your uploaded beat" : "Source: AI-generated (original preview file, kept unchanged)"}</p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" asChild><a href={url} download={`${p.title}-preview`}><Download /> Download original</a></Button>
+              <Button variant="outline" size="sm" asChild><a href={url} download={`${p.title}-preview`} target="_blank" rel="noopener noreferrer"><Download /> Download original</a></Button>
               {!uploadedBeat && <Button variant="ghost" size="sm" onClick={compose} disabled={!music?.configured}>Generate a new take</Button>}
             </div>
           </div>
@@ -103,12 +108,12 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
             {!p.lyrics && <p className="text-xs text-muted-foreground">Write lyrics in step 2 first.</p>}
           </>
         )}
-        <Button variant="outline" onClick={exportBrief}><Download /> Export lyrics + music prompt</Button>
+        <Button variant="outline" className="w-full sm:w-auto whitespace-normal h-auto min-h-10" onClick={exportBrief}><Download /> Export lyrics + music prompt</Button>
         <BeatPanel project={p} beatConfigured={!!integ?.beats[0]?.configured} />
         <MasteringPanel project={p} serviceConfigured={!!integ?.mastering[0]?.configured} />
       </section>
 
-      <section className="surface space-y-4 p-6" aria-labelledby="rights">
+      <section className="surface min-w-0 space-y-4 p-4 sm:p-6" aria-labelledby="rights">
         <h2 id="rights" className="text-xl font-semibold">Rights & licensing checklist</h2>
         <p className="text-xs text-muted-foreground">Complete this before releasing. Rights to AI-generated audio depend on the provider's terms.</p>
         {RIGHTS_ITEMS.map((it) => (
