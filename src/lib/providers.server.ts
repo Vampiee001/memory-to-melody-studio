@@ -6,6 +6,10 @@ import { z } from "zod/v4";
 const GATEWAY = "https://ai.gateway.lovable.dev/v1";
 const TEXT_MODEL = "openai/gpt-6-astra";
 
+// Explicit opt-in: credentials alone do not authorize potentially billable calls.
+const aiEnabled = () => process.env["ALLOW_BILLABLE_AI"] === "true";
+const externalMasteringEnabled = () => process.env["ALLOW_EXTERNAL_MASTERING"] === "true";
+
 export class ProviderError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -13,7 +17,7 @@ export class ProviderError extends Error {
 }
 
 function friendly(status: number, fallback: string) {
-  if (status === 402) return "AI credits are used up for this workspace. Add credits to keep generating.";
+  if (status === 402) return "AI credits are unavailable. Export your brief or try again when free credits are available.";
   if (status === 429) return "The AI service is busy right now. Please wait a minute and try again.";
   if (status === 401) return "The AI provider isn't configured correctly.";
   if (status === 403) return fallback || "The AI provider declined this request.";
@@ -57,8 +61,9 @@ const lovableWriter: SongWriterProvider = {
   label: "Lovable AI (text + image understanding)",
   supportsImages: true,
   supportsVideo: false,
-  isConfigured: () => !!process.env["LOVABLE_API_KEY"],
+  isConfigured: () => aiEnabled() && !!process.env["LOVABLE_API_KEY"],
   async writeSong(b) {
+    if (!aiEnabled()) throw new ProviderError(403, "AI generation is disabled by the spending policy.");
     const key = process.env["LOVABLE_API_KEY"];
     if (!key) throw new ProviderError(503, "No AI writing provider is configured.");
     const provider = createOpenAI({
@@ -92,6 +97,8 @@ Return:
         model: provider.responses(TEXT_MODEL),
         instructions,
         messages,
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(90_000),
         output: Output.object({ schema: songSchema }),
         providerOptions: {
           openai: {
@@ -107,7 +114,7 @@ Return:
       return songSchema.parse(out);
     } catch (e: unknown) {
       const status = (e as { statusCode?: number }).statusCode ?? 500;
-      console.error("writeSong failed", e);
+      console.error("writeSong failed", status);
       throw new ProviderError(status, friendly(status, "Couldn't write the song this time. Please try again."));
     }
   },
@@ -126,8 +133,9 @@ export interface MusicProvider {
 const lyria: MusicProvider = {
   id: "lovable-lyria",
   label: "Lovable AI music (Google Lyria)",
-  isConfigured: () => !!process.env["LOVABLE_API_KEY"],
+  isConfigured: () => aiEnabled() && !!process.env["LOVABLE_API_KEY"],
   async compose({ prompt, lyrics, lengthSec, vocal }) {
+    if (!aiEnabled()) throw new ProviderError(403, "AI generation is disabled by the spending policy.");
     const key = process.env["LOVABLE_API_KEY"];
     if (!key) throw new ProviderError(503, "No music provider is configured.");
     const model = lengthSec <= 30 ? "google/lyria-3-clip-preview" : "google/lyria-3-pro-preview";
@@ -136,6 +144,7 @@ const lyria: MusicProvider = {
       instrumental ? "Instrumental only, no vocals." : `Sing these lyrics:\n${lyrics}`
     }`;
     const res = await fetch(`${GATEWAY}/music`, {
+      signal: AbortSignal.timeout(180_000),
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model, input: [{ type: "user_input", content: [{ type: "text", text }] }] }),
@@ -201,7 +210,7 @@ export interface BeatProvider {
 const lyriaBeat: BeatProvider = {
   id: "lovable-lyria-beat",
   label: "Lovable AI music (Google Lyria, instrumental)",
-  isConfigured: () => !!process.env["LOVABLE_API_KEY"],
+  isConfigured: () => aiEnabled() && !!process.env["LOVABLE_API_KEY"],
   generate: ({ prompt, lengthSec }) =>
     lyria.compose({ prompt: `${prompt}\nBackground beat / instrumental bed for a vocalist.`, lyrics: "", lengthSec, vocal: "Instrumental" }),
 };
@@ -221,8 +230,9 @@ const IMAGE_MODEL = "openai/gpt-image-2.5-sunburst";
 const lovableCover: CoverProvider = {
   id: "lovable-image",
   label: "Lovable AI image generation",
-  isConfigured: () => !!process.env["LOVABLE_API_KEY"],
+  isConfigured: () => aiEnabled() && !!process.env["LOVABLE_API_KEY"],
   async generate({ prompt, reference }) {
+    if (!aiEnabled()) throw new ProviderError(403, "AI generation is disabled by the spending policy.");
     const key = process.env["LOVABLE_API_KEY"];
     if (!key) throw new ProviderError(503, "No image provider is configured.");
     let res: Response;
@@ -233,9 +243,10 @@ const lovableCover: CoverProvider = {
       form.set("size", "1024x1024");
       form.set("quality", "medium");
       form.append("image[]", new File([new Uint8Array(reference.data)], reference.name, { type: reference.mediaType }));
-      res = await fetch(`${GATEWAY}/images/edits`, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
+      res = await fetch(`${GATEWAY}/images/edits`, { method: "POST", signal: AbortSignal.timeout(120_000), headers: { Authorization: `Bearer ${key}` }, body: form });
     } else {
       res = await fetch(`${GATEWAY}/images/generations`, {
+        signal: AbortSignal.timeout(120_000),
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify({ model: IMAGE_MODEL, prompt, size: "1024x1024", quality: "medium" }),
@@ -275,14 +286,16 @@ export interface MasteringProvider {
 const externalMastering: MasteringProvider = {
   id: "mastering-api",
   label: "External mastering service (bring your own account)",
-  isConfigured: () => !!process.env["MASTERING_API_URL"] && !!process.env["MASTERING_API_KEY"],
+  isConfigured: () => externalMasteringEnabled() && !!process.env["MASTERING_API_URL"] && !!process.env["MASTERING_API_KEY"],
   async master({ audioUrl, fileName }) {
+    if (!externalMasteringEnabled()) throw new ProviderError(403, "External mastering is disabled by the spending policy.");
     const url = process.env["MASTERING_API_URL"];
     const key = process.env["MASTERING_API_KEY"];
     if (!url || !key) throw new ProviderError(503, "No mastering service is configured.");
     const res = await fetch(url, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(120_000),
       body: JSON.stringify({ audio_url: audioUrl, file_name: fileName, output_format: "wav" }),
     });
     if (!res.ok) throw new ProviderError(res.status, `Mastering service rejected the file (${res.status}).`);
