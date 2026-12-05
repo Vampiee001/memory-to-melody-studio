@@ -1,3 +1,4 @@
+import { localMelody } from "@/lib/local-melody";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -21,6 +22,8 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
   const refresh = useRefreshProject(p.id);
   const update = useProjectUpdate(p.id);
   const { data: integ, isLoading } = useQuery({ queryKey: ["integrations"], queryFn: () => status() });
+  const [localUrl, setLocalUrl] = useState<string | null>(null);
+  useEffect(() => () => { if (localUrl) URL.revokeObjectURL(localUrl); }, [localUrl]);
   const [busy, setBusy] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [playbackError, setPlaybackError] = useState(false);
@@ -127,6 +130,12 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
           </>
         )}
         <Button variant="outline" className="w-full sm:w-auto whitespace-normal h-auto min-h-10" onClick={exportBrief}><Download /> Export lyrics + music prompt</Button>
+        <div className="space-y-3 rounded-2xl border p-4">
+          <h3 className="font-semibold">Free local instrumental sketch</h3>
+          <p className="text-sm text-muted-foreground">Create a simple original synthesized melody on this device. No AI credits, vocals or external upload.</p>
+          <Button variant="outline" className="w-full sm:w-auto" onClick={() => setLocalUrl(URL.createObjectURL(new Blob([new Uint8Array(localMelody(p.title + (p.mood ?? "")))], { type: "audio/wav" })))}>Create local melody</Button>
+          {localUrl && <><audio controls className="w-full" src={localUrl} aria-label="Local instrumental sketch" /><a className="underline text-sm" href={localUrl} download="local-melody.wav">Download WAV sketch</a></>}
+        </div>
         <BeatPanel project={p} beatConfigured={!!integ?.beats[0]?.configured} />
         <MasteringPanel project={p} serviceConfigured={!!integ?.mastering[0]?.configured} />
       </section>
