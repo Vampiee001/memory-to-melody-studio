@@ -1,3 +1,4 @@
+import { extractVideoFrames } from "@/lib/local-video";
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Film, Upload, X, ShieldCheck } from "lucide-react";
@@ -40,6 +41,7 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
     vocal: p.vocal ?? "", language: p.language ?? "English", length_sec: p.length_sec ?? 30,
   });
   const [consent, setConsent] = useState(p.consent);
+  const [extracting, setExtracting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const refreshMedia = () => qc.invalidateQueries({ queryKey: ["media", p.id] });
 
@@ -75,6 +77,20 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
     if (inputRef.current) inputRef.current.value = "";
   }
 
+  async function extractFrames(m: (typeof media)[number]) {
+    if (!consent || extracting) return;
+    setExtracting(true);
+    try {
+      const { data, error } = await supabase.storage.from("media").download(m.storage_path);
+      if (error || !data) throw new Error("Video unavailable");
+      const frames = await extractVideoFrames(new File([data], m.file_name, { type: m.mime_type }));
+      const transfer = new DataTransfer();
+      frames.forEach((frame, i) => transfer.items.add(new File([frame], "video-frame-" + (i + 1) + ".jpg", { type: "image/jpeg" })));
+      await onFiles(transfer.files);
+    } catch { toast.error("Could not extract video frames on this device."); }
+    finally { setExtracting(false); }
+  }
+
   async function remove(m: (typeof media)[number]) {
     await supabase.storage.from("media").remove([m.storage_path]);
     const { error } = await supabase.from("project_media").delete().eq("id", m.id);
@@ -108,7 +124,7 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-      <section className="surface space-y-5 p-6" aria-labelledby="up">
+      <section className="surface min-w-0 space-y-5 p-4 sm:p-6" aria-labelledby="up">
         <h2 id="up" className="text-2xl font-semibold">Your memories</h2>
         <label className="flex items-start gap-3 rounded-2xl border border-gold/40 bg-gold/10 p-4 text-sm">
           <Checkbox checked={consent} onCheckedChange={(v) => setConsent(!!v)} className="mt-0.5" aria-describedby="consent-desc" />
@@ -158,8 +174,9 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
             </li>
           ))}
         </ul>
+        {media.filter(m => m.kind === "video").map(m => <Button key={m.id} variant="outline" className="w-full whitespace-normal h-auto min-h-10" disabled={!consent || extracting || uploads.some(u => !u.error)} onClick={() => extractFrames(m)}>{extracting ? "Extracting…" : "Extract and add frames: " + m.file_name}</Button>)}
         {media.some((m) => m.kind === "video") && (
-          <p className="text-xs text-muted-foreground">Note: video clips are stored with your project, but their content isn't analyzed — no video-understanding provider is configured. Describe them in your story below.</p>
+          <p className="text-xs text-muted-foreground">Video clips are not analyzed directly. Extract still frames on your device and add them to your project for optional photo analysis.</p>
         )}
       </section>
 
