@@ -103,7 +103,9 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-muted p-10 text-center" aria-live="polite">
             <Wave bars={16} className="h-12" />
             <p className="font-display text-lg">Composing your song…</p>
-            <p className="text-xs text-muted-foreground">Keep this tab open.</p>
+            <p className="text-xs text-muted-foreground">Generation may still be running on the server. Refresh its status before attempting another request.</p>
+            <Button variant="outline" onClick={() => refresh()}>Refresh generation status</Button>
+            {p.audio_path && <Button variant="outline" onClick={downloadAudio}>Download previous audio</Button>}
           </div>
         ) : p.audio_status === "ready" && url ? (
           <div className="space-y-3 rounded-3xl bg-muted p-5">
