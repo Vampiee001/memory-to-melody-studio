@@ -106,15 +106,29 @@ export const generateAudio = createServerFn({ method: "POST" })
       const { error: upErr } = await sb.storage.from("audio").upload(path, new Uint8Array(bytes), { contentType: "audio/mpeg" });
       if (upErr) throw new Error(upErr.message);
       // Preserve previous audio; only report success after the new pointer is saved.
-      const { data: saved, error: saveError } = await sb.from("projects").update({ audio_status: "ready", audio_path: path, stage: "audio", mastering_status: "none", mastered_path: null, mastering_engine: null }).eq("id", claimed.id).eq("user_id", context.userId).eq("audio_status", "composing").select("id").maybeSingle();
+      const { data: saved, error: saveError } = await sb.from("projects").update({ audio_status: "ready", audio_path: path, stage: "audio", mastering_status: "none", mastered_path: null, mastering_engine: null }).eq("id", claimed.id).eq("user_id", context.userId).eq("audio_status", "composing").eq("updated_at", claimed.updated_at).select("id").maybeSingle();
       if (saveError || !saved) throw new Error("Could not save generated audio.");
       return { ok: true as const };
     } catch (e) {
       const msg = e instanceof ProviderError ? e.message : "Audio generation failed. Please try again.";
       console.error("generateAudio failed");
-      await sb.from("projects").update({ audio_status: claimed.audio_path ? "ready" : "failed", audio_error: msg }).eq("id", claimed.id).eq("user_id", context.userId).eq("audio_status", "composing");
+      await sb.from("projects").update({ audio_status: claimed.audio_path ? "ready" : "failed", audio_error: msg }).eq("id", claimed.id).eq("user_id", context.userId).eq("audio_status", "composing").eq("updated_at", claimed.updated_at);
       return { ok: false as const, error: msg };
     }
+  });
+
+export const recoverInterruptedAudio = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { projectId: string; confirmed: boolean }) => d)
+  .handler(async ({ data, context }) => {
+    if (data.confirmed !== true) return { ok: false as const, error: "Recovery confirmation required." };
+    const sb = context.supabase;
+    const { data: p } = await sb.from("projects").select("id,audio_status,audio_path,updated_at").eq("id", data.projectId).eq("user_id", context.userId).maybeSingle();
+    if (!p || p.audio_status !== "composing" || Date.now() - Date.parse(p.updated_at) < 30 * 60_000)
+      return { ok: false as const, error: "Recovery is available after 30 minutes without project updates." };
+    const { data: saved, error } = await sb.from("projects").update({ audio_status: p.audio_path ? "ready" : "failed", audio_error: "Interrupted request recovered. Check provider usage before retrying." }).eq("id", p.id).eq("user_id", context.userId).eq("audio_status", "composing").eq("updated_at", p.updated_at).select("id").maybeSingle();
+    if (error || !saved) return { ok: false as const, error: "Project changed. Refresh and try again." };
+    return { ok: true as const };
   });
 
 export const submitToDistributor = createServerFn({ method: "POST" })
