@@ -7,7 +7,7 @@ import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import type { Project } from "@/lib/projects";
-import { generateAudio, getIntegrationStatus } from "@/lib/songs.functions";
+import { generateAudio, getIntegrationStatus, recoverInterruptedAudio } from "@/lib/songs.functions";
 import { downloadText, RIGHTS_ITEMS } from "@/lib/release";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,6 +19,9 @@ import { MasteringPanel } from "./MasteringPanel";
 export function AudioStep({ project: p, onNext }: { project: Project; onNext: () => void }) {
   const status = useServerFn(getIntegrationStatus);
   const gen = useServerFn(generateAudio);
+  const recover = useServerFn(recoverInterruptedAudio);
+  const [recovering, setRecovering] = useState(false);
+  const [confirmRecovery, setConfirmRecovery] = useState(false);
   const refresh = useRefreshProject(p.id);
   const update = useProjectUpdate(p.id);
   const { data: integ, isLoading } = useQuery({ queryKey: ["integrations"], queryFn: () => status() });
@@ -106,6 +109,7 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
             <p className="text-xs text-muted-foreground">Generation may still be running on the server. Refresh its status before attempting another request.</p>
             <Button variant="outline" onClick={() => refresh()}>Refresh generation status</Button>
             {p.audio_path && <Button variant="outline" onClick={downloadAudio}>Download previous audio</Button>}
+            {!busy && <div className="space-y-2 text-sm"><label className="flex gap-2 items-start"><Checkbox checked={confirmRecovery} onCheckedChange={v => setConfirmRecovery(v === true)} />I understand recovery does not cancel provider charges or automatically retry.</label><Button variant="outline" disabled={!confirmRecovery || recovering} onClick={async () => { setRecovering(true); try { const result = await recover({ data: { projectId: p.id, confirmed: true } }); if (result.ok) { toast.success("Interrupted request recovered"); setConfirmRecovery(false); } else toast.error(result.error); } catch { toast.error("Recovery unavailable"); } finally { setRecovering(false); refresh(); } }}>Recover interrupted request (after 30 minutes)</Button></div>}
           </div>
         ) : p.audio_status === "ready" && url ? (
           <div className="space-y-3 rounded-3xl bg-muted p-5">
