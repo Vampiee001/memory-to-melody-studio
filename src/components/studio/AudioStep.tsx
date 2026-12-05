@@ -38,6 +38,23 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
     return () => { alive = false; };
   }, [p.audio_path, p.audio_status, urlVersion]);
 
+  async function downloadAudio() {
+    if (!p.audio_path) return;
+    try {
+      const { data, error } = await supabase.storage.from("audio").download(p.audio_path);
+      if (error || !data) throw new Error("Download unavailable");
+      const objectUrl = URL.createObjectURL(data);
+      const link = document.createElement("a");
+      const extension = p.audio_path.split(".").pop()?.replace(/[^a-zA-Z0-9]/g, "") || "mp3";
+      link.href = objectUrl;
+      link.download = (p.title.replace(/[^\p{L}\p{N} _-]/gu, "_").slice(0, 100) || "song") + "." + extension;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+    } catch { toast.error("Could not download audio. Please try again."); }
+  }
+
   async function compose() {
     setBusy(true);
     try {
@@ -75,7 +92,8 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
           <p className="text-sm text-muted-foreground">Provider: <strong className="text-foreground">{music.label}</strong>. {p.length_sec && p.length_sec > 30 ? "Full-length tracks can take a couple of minutes." : "Clips take about 30–60 seconds."}</p>
         )}
 
-        {playbackError && <div role="alert" className="space-y-2 text-sm"><p>Audio preview unavailable. Your saved file has not been deleted.</p><Button variant="outline" onClick={() => setUrlVersion(v => v + 1)}>Refresh audio link</Button></div>}
+        {playbackError && <div role="alert" className="space-y-2 text-sm"><p>Audio preview unavailable. Try refreshing the link or downloading the saved file.</p><Button variant="outline" onClick={() => setUrlVersion(v => v + 1)}>Refresh audio link</Button></div>}
+        {playbackError && p.audio_path && <Button variant="outline" onClick={downloadAudio}>Download saved audio</Button>}
         {composing ? (
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-muted p-10 text-center" aria-live="polite">
             <Wave bars={16} className="h-12" />
@@ -88,7 +106,7 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
             <audio controls preload="metadata" onError={() => setPlaybackError(true)} src={url} className="w-full max-w-full" aria-label={`Play ${p.title}`} />
             <p className="text-xs text-muted-foreground">{p.audio_path === p.beat_path ? "Source: your uploaded beat" : "Source: AI-generated (original preview file, kept unchanged)"}</p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" asChild><a href={url} download={`${p.title}-preview`} target="_blank" rel="noopener noreferrer"><Download /> Download original</a></Button>
+              <Button variant="outline" size="sm" onClick={downloadAudio}><Download /> Download original</Button>
               {!uploadedBeat && <Button variant="ghost" size="sm" onClick={compose} disabled={!music?.configured}>Generate a new take</Button>}
             </div>
           </div>
