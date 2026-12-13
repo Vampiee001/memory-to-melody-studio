@@ -23,6 +23,7 @@ export type Database = {
           project_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -66,6 +67,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cover_path?: string | null
           created_at?: string
@@ -91,15 +93,16 @@ export type Database = {
           action: string
           actor_id: string
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           target_id: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           target_id: string
         }
@@ -107,7 +110,7 @@ export type Database = {
           action?: string
           actor_id?: string
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           target_id?: string
         }
@@ -119,6 +122,7 @@ export type Database = {
           display_name: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string
@@ -144,6 +148,7 @@ export type Database = {
           storage_path: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           file_name: string
@@ -187,7 +192,7 @@ export type Database = {
           beat_file_name: string | null
           beat_mime: string | null
           beat_path: string | null
-          beat_rights: Json
+          beat_rights: NonNullable<Json>
           beat_source: string
           beat_status: string
           concept: string | null
@@ -199,7 +204,7 @@ export type Database = {
           cover_path: string | null
           cover_source: string | null
           cover_status: string
-          cover_text: Json
+          cover_text: NonNullable<Json>
           created_at: string
           distribution_status: string
           experience_summary: string | null
@@ -216,14 +221,15 @@ export type Database = {
           mood: string | null
           music_prompt: string | null
           package_exported_at: string | null
-          release: Json
-          rights_checklist: Json
+          release: NonNullable<Json>
+          rights_checklist: NonNullable<Json>
           stage: string
           title: string
           updated_at: string
           user_id: string
           vocal: string | null
         }
+        ComputedFields: never
         Insert: {
           audio_error?: string | null
           audio_path?: string | null
@@ -232,7 +238,7 @@ export type Database = {
           beat_file_name?: string | null
           beat_mime?: string | null
           beat_path?: string | null
-          beat_rights?: Json
+          beat_rights?: NonNullable<Json>
           beat_source?: string
           beat_status?: string
           concept?: string | null
@@ -244,7 +250,7 @@ export type Database = {
           cover_path?: string | null
           cover_source?: string | null
           cover_status?: string
-          cover_text?: Json
+          cover_text?: NonNullable<Json>
           created_at?: string
           distribution_status?: string
           experience_summary?: string | null
@@ -261,8 +267,8 @@ export type Database = {
           mood?: string | null
           music_prompt?: string | null
           package_exported_at?: string | null
-          release?: Json
-          rights_checklist?: Json
+          release?: NonNullable<Json>
+          rights_checklist?: NonNullable<Json>
           stage?: string
           title?: string
           updated_at?: string
@@ -277,7 +283,7 @@ export type Database = {
           beat_file_name?: string | null
           beat_mime?: string | null
           beat_path?: string | null
-          beat_rights?: Json
+          beat_rights?: NonNullable<Json>
           beat_source?: string
           beat_status?: string
           concept?: string | null
@@ -289,7 +295,7 @@ export type Database = {
           cover_path?: string | null
           cover_source?: string | null
           cover_status?: string
-          cover_text?: Json
+          cover_text?: NonNullable<Json>
           created_at?: string
           distribution_status?: string
           experience_summary?: string | null
@@ -306,8 +312,8 @@ export type Database = {
           mood?: string | null
           music_prompt?: string | null
           package_exported_at?: string | null
-          release?: Json
-          rights_checklist?: Json
+          release?: NonNullable<Json>
+          rights_checklist?: NonNullable<Json>
           stage?: string
           title?: string
           updated_at?: string
@@ -323,6 +329,7 @@ export type Database = {
           role: Database["public"]["Enums"]["portal_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           permissions?: string[]
@@ -348,6 +355,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           default_artist_name?: string | null
           distributor?: string
@@ -375,14 +383,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      portal_access: { Args: never; Returns: Json }
+      portal_access: { Args: Record<PropertyKey, never>; Returns: Json }
       portal_can: { Args: { task: string }; Returns: boolean }
-      portal_metrics: { Args: never; Returns: Json }
+      portal_metrics: { Args: Record<PropertyKey, never>; Returns: Json }
       portal_set_admin: {
         Args: { revoke_access?: boolean; target_email: string; tasks: string[] }
         Returns: undefined
       }
-      portal_team: { Args: never; Returns: Json }
+      portal_team: { Args: Record<PropertyKey, never>; Returns: Json }
       portal_users: { Args: { search_text?: string }; Returns: Json }
     }
     Enums: {
