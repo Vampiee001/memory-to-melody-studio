@@ -14,8 +14,9 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useProjectUpdate } from "./useProjectUpdate";
-import { DISTRIBUTORS, DIRECT_PLATFORMS } from "@/lib/distribution";
+import { DISTRIBUTORS } from "@/lib/distribution";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { SocialExportGuidance } from "./SocialExportGuidance";
 import { ReleasePackageDownload } from "./ReleasePackageDownload";
 
 export function ReleaseStep({ project: p, onNext }: { project: Project; onNext: () => void }) {
@@ -95,7 +96,7 @@ export function ReleaseStep({ project: p, onNext }: { project: Project; onNext: 
           {ready ? "Mark ready to distribute →" : `${items.filter((i) => !i.done).length} items left`}
         </Button>
         <Button variant="ghost" className="w-full" onClick={async () => { await save(); onNext(); }}>Go to Spotify guide</Button>
-        <h3 className="border-t border-border pt-4 font-semibold">Other upload & earning options</h3>{DIRECT_PLATFORMS.map(platform => <div key={platform.name} className="border-b border-border pb-3"><Button asChild variant="link" className="px-0"><a href={platform.url} target="_blank" rel="noreferrer">{platform.name} ↗</a></Button><p className="text-xs text-muted-foreground">{platform.note}</p></div>)}<p className="text-xs text-muted-foreground">Availability, eligibility and income vary; no monetization is guaranteed.</p>
+        <SocialExportGuidance release={r} title={p.title} />
       </section>
     </div>
   );

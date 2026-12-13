@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Film, Upload, X, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowUp, Film, Upload, X, ShieldCheck, Images, Camera, ContactRound } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { mediaQuery, type Project } from "@/lib/projects";
@@ -12,9 +12,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { readDedication, writeDedication } from "@/lib/dedication";
 import { useProjectUpdate } from "./useProjectUpdate";
 
-type Uploading = { id: string; name: string; progress: number; error?: string };
+type Uploading = { id: string; name: string; progress: number; error?: string; url: string; kind: "image" | "video" };
 
 function uploadWithProgress(path: string, file: File, token: string, onProgress: (n: number) => void) {
   return new Promise<void>((resolve, reject) => {
@@ -34,9 +35,31 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
   const qc = useQueryClient();
   const update = useProjectUpdate(p.id);
   const { data: media = [] } = useQuery(mediaQuery(p.id));
+  const initialDedication = readDedication(p.context ?? "");
+  const [dedication, setDedication] = useState({ name: initialDedication.name, relationship: initialDedication.relationship });
+  const [contactSupported, setContactSupported] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const uploadLock = useRef(false);
+  const previews = useRef(new Set<string>());
+  const photoRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    setContactSupported("contacts" in navigator && window.isSecureContext);
+    return () => { previews.current.forEach(url => URL.revokeObjectURL(url)); };
+  }, []);
+  async function pickContact() {
+    const contacts = (navigator as Navigator & { contacts?: { select: (fields: string[], options: { multiple: boolean }) => Promise<{ name?: string[] }[]> } }).contacts;
+    if (!contacts) return;
+    try {
+      const selected = await contacts.select(["name"], { multiple: false });
+      const name = selected[0]?.name?.[0];
+      if (name) setDedication(value => ({ ...value, name: name.slice(0, 80) }));
+    } catch (error) { if ((error as Error).name !== "AbortError") toast.error("Contacts are unavailable here. Please type a name instead."); }
+  }
   const [uploads, setUploads] = useState<Uploading[]>([]);
   const [form, setForm] = useState({
-    title: p.title, context: p.context ?? "", mood: p.mood ?? "", genre: p.genre ?? "",
+    title: p.title, context: initialDedication.story, mood: p.mood ?? "", genre: p.genre ?? "",
     vocal: p.vocal ?? "", language: p.language ?? "English", length_sec: p.length_sec ?? 30,
   });
   const [consent, setConsent] = useState(p.consent);
@@ -44,12 +67,13 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
   const refreshMedia = () => qc.invalidateQueries({ queryKey: ["media", p.id] });
 
   async function onFiles(files: FileList | null) {
-    if (!files?.length) return;
+    if (!files?.length || uploadLock.current) return;
     if (!consent) { toast.error("Please confirm the consent box before uploading."); return; }
     const { data: s } = await supabase.auth.getSession();
     const token = s.session?.access_token;
     const uid = s.session?.user.id;
     if (!token || !uid) return;
+    uploadLock.current = true; setUploading(true);
     let count = media.length;
     for (const file of Array.from(files)) {
       const v = validateMediaFile(file, count);
@@ -58,7 +82,8 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
       const id = crypto.randomUUID();
       const ext = file.name.split(".").pop()?.toLowerCase() ?? "bin";
       const path = `${uid}/${p.id}/${id}.${ext}`;
-      setUploads((u) => [...u, { id, name: file.name, progress: 0 }]);
+      const url = URL.createObjectURL(file); previews.current.add(url);
+      setUploads((u) => [...u, { id, name: file.name, progress: 0, url, kind: v.kind }]);
       try {
         await uploadWithProgress(path, file, token, (n) => setUploads((u) => u.map((x) => (x.id === id ? { ...x, progress: n } : x))));
         const { error } = await supabase.from("project_media").insert({
@@ -66,13 +91,15 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
           size_bytes: file.size, file_name: file.name, position: count,
         });
         if (error) throw error;
+        await refreshMedia();
         setUploads((u) => u.filter((x) => x.id !== id));
-        refreshMedia();
+        URL.revokeObjectURL(url); previews.current.delete(url);
       } catch (e) {
         setUploads((u) => u.map((x) => (x.id === id ? { ...x, error: (e as Error).message } : x)));
       }
     }
-    if (inputRef.current) inputRef.current.value = "";
+    uploadLock.current = false; setUploading(false);
+    [inputRef, photoRef, videoRef, cameraRef].forEach(ref => { if (ref.current) ref.current.value = ""; });
   }
 
   async function remove(m: (typeof media)[number]) {
@@ -97,7 +124,7 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
 
   async function save(next: boolean) {
     await update.mutateAsync({
-      ...form, mood: form.mood || null, genre: form.genre || null, vocal: form.vocal || null,
+      ...form, context: writeDedication(form.context, dedication.name, dedication.relationship), mood: form.mood || null, genre: form.genre || null, vocal: form.vocal || null,
       consent, consent_at: consent ? (p.consent_at ?? new Date().toISOString()) : null,
     });
     toast.success("Saved");
@@ -117,24 +144,34 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
             I consent to MemoryMelody processing my uploads to write this song, and I confirm I only upload photos and videos I own or have permission to use (including from people shown in them).
           </span>
         </label>
-        <button
+        <Button variant="outline"
           type="button"
           onClick={() => inputRef.current?.click()}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); onFiles(e.dataTransfer.files); }}
-          disabled={!consent}
-          className="flex w-full flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-border p-8 text-center transition hover:border-primary disabled:opacity-50"
+          disabled={!consent || uploading}
+          className="flex h-auto w-full whitespace-normal flex-col items-center gap-2 rounded-3xl border-2 border-dashed border-border p-8 text-center transition hover:border-primary disabled:opacity-50"
         >
           <Upload className="size-7 text-primary" />
           <span className="font-semibold">Add photos & video clips</span>
           <span className="text-xs text-muted-foreground">JPG, PNG, WEBP, HEIC up to 15 MB · MP4, MOV, WEBM up to 100 MB · max 20</span>
-        </button>
+        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" disabled={!consent || uploading} onClick={() => photoRef.current?.click()}><Images />Choose photos</Button>
+          <Button variant="secondary" disabled={!consent || uploading} onClick={() => videoRef.current?.click()}><Film />Choose videos</Button>
+          <Button variant="outline" disabled={!consent || uploading} onClick={() => cameraRef.current?.click()}><Camera />Take photo</Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Your phone chooses the photo picker. Only selected files are uploaded; your gallery is never scanned.</p>
+        <input ref={photoRef} aria-label="Choose photos" type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={e => onFiles(e.target.files)} />
+        <input ref={videoRef} aria-label="Choose videos" type="file" multiple hidden accept="video/mp4,video/quicktime,video/webm" onChange={e => onFiles(e.target.files)} />
+        <input ref={cameraRef} aria-label="Take photo" type="file" hidden accept="image/*" capture="environment" onChange={e => onFiles(e.target.files)} />
         <input ref={inputRef} type="file" multiple hidden accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/quicktime,video/webm" onChange={(e) => onFiles(e.target.files)} />
 
         {uploads.map((u) => (
           <div key={u.id} className="space-y-1 text-sm" aria-live="polite">
-            <div className="flex justify-between"><span className="truncate">{u.name}</span><span>{u.error ? "Failed" : `${u.progress}%`}</span></div>
-            {u.error ? <p className="text-xs text-destructive">{u.error}</p> : <Progress value={u.progress} />}
+            {u.kind === "image" ? <img src={u.url} alt={u.name} className="h-24 w-24 rounded-xl object-cover" /> : <video src={u.url} aria-label={u.name} muted playsInline className="h-24 w-24 rounded-xl object-cover" />}
+            <div className="flex justify-between gap-2"><span className="truncate">{u.name}</span><span>{u.error ? "Failed" : `${u.progress}%`}</span></div>
+            {u.error ? <div><p className="text-xs text-destructive">{u.error} Select the file again to retry.</p><Button variant="ghost" size="sm" onClick={() => { URL.revokeObjectURL(u.url); previews.current.delete(u.url); setUploads(items => items.filter(item => item.id !== u.id)); }}>Dismiss</Button></div> : <Progress value={u.progress} />}
           </div>
         ))}
 
@@ -173,6 +210,13 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
           <Label htmlFor="ctx">What do these memories mean to you?</Label>
           <Textarea id="ctx" rows={5} placeholder="Who's there, where, what happened, how it felt…" value={form.context} onChange={(e) => setForm({ ...form, context: e.target.value })} />
         </div>
+        <fieldset className="space-y-3 border-t border-border pt-4">
+          <legend className="text-sm font-semibold">Dedicate this song (optional)</legend>
+          <div className="space-y-2"><Label htmlFor="dedication-name">Recipient name</Label><Input id="dedication-name" maxLength={80} placeholder="Mom, Alex…" value={dedication.name} onChange={e => setDedication({ ...dedication, name: e.target.value })} /></div>
+          <div className="space-y-2"><Label htmlFor="dedication-relationship">Relationship</Label><Input id="dedication-relationship" maxLength={80} placeholder="Parent, partner, friend…" value={dedication.relationship} onChange={e => setDedication({ ...dedication, relationship: e.target.value })} /></div>
+          {contactSupported && <Button variant="outline" onClick={pickContact}><ContactRound />Choose a contact</Button>}
+          <p className="text-xs text-muted-foreground">Only the name you choose is saved with your story for songwriting. No phone numbers or email addresses are collected. You can always type a name instead.</p>
+        </fieldset>
         <Pills label="Mood" options={MOODS} value={form.mood} onChange={(mood) => setForm({ ...form, mood })} />
         <Pills label="Genre" options={GENRES} value={form.genre} onChange={(genre) => setForm({ ...form, genre })} />
         <div className="grid gap-3 sm:grid-cols-3">
@@ -182,7 +226,7 @@ export function MemoriesStep({ project: p, onNext }: { project: Project; onNext:
         </div>
         <div className="flex flex-wrap gap-3 pt-2">
           <Button variant="outline" onClick={() => save(false)} disabled={update.isPending}>Save</Button>
-          <Button variant="hero" onClick={() => save(true)} disabled={!canContinue || update.isPending}>Analyze memories →</Button>
+          <Button variant="hero" onClick={() => save(true)} disabled={!canContinue || uploading || update.isPending}>Analyze memories →</Button>
         </div>
         {!canContinue && <p className="text-xs text-muted-foreground">Confirm consent and add a few words or at least one file to continue.</p>}
       </section>

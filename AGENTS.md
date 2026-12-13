@@ -17,3 +17,6 @@
 - Release/distribution rules (checklist, status transitions, CSV) are pure functions in `src/lib/release.ts`, covered by `src/test/release.test.ts`; keep UI and server using the same helpers.
 - User files are stored in private buckets (`media`, `audio`, `covers`) under `<userId>/<projectId>/...`; storage RLS depends on that first path segment.
 - Never fake integrations: unconfigured providers must show a setup state, and distribution requires an explicit final confirmation.
+
+- Optional dedication is stored as a marked prefix of project context, so existing songwriting and exports receive it without collecting contact phone numbers or email addresses.
+- Phone gallery and contacts use user-triggered browser pickers with manual-name fallback; native sharing sends user-reviewed captions and never exposes private project links.

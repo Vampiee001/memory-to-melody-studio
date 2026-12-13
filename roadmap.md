@@ -3,3 +3,5 @@
 - [ ] Signup, password reset and account settings.
 - [ ] Permission tests and signed-in portal verification.
 - [ ] Distributor dropdown, mobile complete-package download, and monetization platform choices.
+- [ ] Phone gallery selection, instant upload previews, optional contact dedication, native sharing.
+- [ ] Practical export guidance and direct-upload links for YouTube, TikTok, SoundCloud, and Bandcamp.
