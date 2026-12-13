@@ -8,7 +8,7 @@ export const Route = createFileRoute("/spotify")({
   head: () => ({
     meta: [
       { title: "Releasing on Spotify — MemoryMelody" },
-      { name: "description", content: "How to get your MemoryMelody song onto Spotify through an approved distributor." },
+      { name: "description", content: "How to get your MemoryMelody song onto Spotify through an approved distributor." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
       { property: "og:title", content: "Releasing on Spotify — MemoryMelody" },
       { property: "og:description", content: "How to get your MemoryMelody song onto Spotify through an approved distributor." },
     ],

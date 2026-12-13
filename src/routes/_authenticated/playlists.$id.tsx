@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/_authenticated/playlists/$id")({
-  head: () => ({ meta: [{ title: "Playlist — MemoryMelody" }, { name: "description", content: "Edit and play your playlist." }] }),
+  head: () => ({ meta: [{ title: "Playlist — MemoryMelody" }, { name: "description", content: "Edit and play your playlist." }, { property: "og:title", content: "Playlist — MemoryMelody" }, { property: "og:description", content: "Edit and play your playlist." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: PlaylistPage,
 });
 

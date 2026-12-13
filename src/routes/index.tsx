@@ -22,7 +22,7 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "MemoryMelody — your memories, as an original song" },
-      { name: "description", content: "Upload photos and clips, get original lyrics and music, and prepare a Spotify-ready release." },
+      { name: "description", content: "Upload photos and clips, get original lyrics and music, and prepare a Spotify-ready release." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
       { property: "og:title", content: "MemoryMelody — your memories, as an original song" },
       { property: "og:description", content: "Upload photos and clips, get original lyrics and music, and prepare a Spotify-ready release." },
     ],

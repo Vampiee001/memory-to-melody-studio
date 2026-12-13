@@ -13,7 +13,7 @@ import { Disclaimer } from "@/components/Brand";
 import { OneClickCreate } from "@/components/studio/OneClickCreate";
 
 export const Route = createFileRoute("/_authenticated/project/$id")({
-  head: () => ({ meta: [{ title: "Song studio — MemoryMelody" }, { name: "description", content: "Create, edit and release your memory song." }] }),
+  head: () => ({ meta: [{ title: "Song studio — MemoryMelody" }, { name: "description", content: "Create, edit and release your memory song." }, { property: "og:title", content: "Song studio — MemoryMelody" }, { property: "og:description", content: "Create, edit and release your memory song." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: ProjectPage,
 });
 

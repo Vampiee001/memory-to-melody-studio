@@ -8,7 +8,7 @@ export const Route = createFileRoute("/demo")({
   head: () => ({
     meta: [
       { title: "Demo project — MemoryMelody" },
-      { name: "description", content: "A sample MemoryMelody project showing a song concept, lyrics and music prompt." },
+      { name: "description", content: "A sample MemoryMelody project showing a song concept, lyrics and music prompt." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
       { property: "og:title", content: "Demo project — MemoryMelody" },
       { property: "og:description", content: "A sample MemoryMelody project showing a song concept, lyrics and music prompt." },
     ],

@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/_authenticated/settings")({
-  head: () => ({ meta: [{ title: "Settings — MemoryMelody" }, { name: "description", content: "AI providers, distributor integration and privacy." }] }),
+  head: () => ({ meta: [{ title: "Settings — MemoryMelody" }, { name: "description", content: "AI providers, distributor integration and privacy." }, { property: "og:title", content: "Settings — MemoryMelody" }, { property: "og:description", content: "AI providers, distributor integration and privacy." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: SettingsPage,
 });
 

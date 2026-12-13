@@ -14,7 +14,7 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Sign in — MemoryMelody" },
-      { name: "description", content: "Sign in to save your memory songs and release plans." },
+      { name: "description", content: "Sign in to save your memory songs and release plans." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
       { property: "og:title", content: "Sign in — MemoryMelody" },
       { property: "og:description", content: "Sign in to save your memory songs and release plans." },
     ],

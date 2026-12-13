@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/_authenticated/studio/new")({
-  head: () => ({ meta: [{ title: "New song — MemoryMelody" }, { name: "description", content: "Start a new memory song." }] }),
+  head: () => ({ meta: [{ title: "New song — MemoryMelody" }, { name: "description", content: "Start a new memory song." }, { property: "og:title", content: "New song — MemoryMelody" }, { property: "og:description", content: "Start a new memory song." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: NewSong,
 });
 

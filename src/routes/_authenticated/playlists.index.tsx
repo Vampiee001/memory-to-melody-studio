@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/_authenticated/playlists/")({
-  head: () => ({ meta: [{ title: "Playlists — MemoryMelody" }, { name: "description", content: "Organise your memory songs into playlists." }] }),
+  head: () => ({ meta: [{ title: "Playlists — MemoryMelody" }, { name: "description", content: "Organise your memory songs into playlists." }, { property: "og:title", content: "Playlists — MemoryMelody" }, { property: "og:description", content: "Organise your memory songs into playlists." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: PlaylistsPage,
 });
 

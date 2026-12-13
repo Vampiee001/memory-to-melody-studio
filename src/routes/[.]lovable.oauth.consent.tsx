@@ -28,7 +28,7 @@ export const Route = createFileRoute("/.lovable/oauth/consent")({
   head: () => ({
     meta: [
       { title: "Connect an app — MemoryMelody" },
-      { name: "description", content: "Authorize an app to use MemoryMelody as you." },
+      { name: "description", content: "Authorize an app to use MemoryMelody as you." }, { property: "og:title", content: "Connect an app — MemoryMelody" }, { property: "og:description", content: "Authorize an app to use MemoryMelody as you." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" },
       { name: "robots", content: "noindex" },
     ],
   }),
