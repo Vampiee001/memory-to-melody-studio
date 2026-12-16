@@ -1,0 +1,1 @@
+ALTER POLICY "Own song feedback" ON public.song_feedback USING(user_id=(select auth.uid()) AND project_id IN (SELECT id FROM public.projects WHERE user_id=(select auth.uid()))) WITH CHECK(user_id=(select auth.uid()) AND project_id IN (SELECT id FROM public.projects WHERE user_id=(select auth.uid())));

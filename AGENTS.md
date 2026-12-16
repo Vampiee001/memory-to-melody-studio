@@ -20,3 +20,5 @@
 
 - Optional dedication is stored as a marked prefix of project context, so existing songwriting and exports receive it without collecting contact phone numbers or email addresses.
 - Phone gallery and contacts use user-triggered browser pickers with manual-name fallback; native sharing sends user-reviewed captions and never exposes private project links.
+- Release previews and ZIP exports share releaseContents; only a ready mastered asset may be labeled release audio.
+- Customer song ratings are owner-scoped in song_feedback, separate from generation; feedback never triggers billable retries.

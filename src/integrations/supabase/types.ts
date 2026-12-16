@@ -322,6 +322,42 @@ export type Database = {
         }
         Relationships: []
       }
+      song_feedback: {
+        Row: {
+          issues: string[]
+          notes: string
+          project_id: string
+          rating: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          issues?: string[]
+          notes?: string
+          project_id: string
+          rating: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          issues?: string[]
+          notes?: string
+          project_id?: string
+          rating?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "song_feedback_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: true
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           created_at: string

@@ -14,6 +14,7 @@ import { Wave } from "@/components/Brand";
 import { useProjectUpdate, useRefreshProject } from "./useProjectUpdate";
 import { BeatPanel } from "./BeatPanel";
 import { MasteringPanel } from "./MasteringPanel";
+import { SongFeedback } from "./SongFeedback";
 
 export function AudioStep({ project: p, onNext }: { project: Project; onNext: () => void }) {
   const status = useServerFn(getIntegrationStatus);
@@ -106,6 +107,7 @@ export function AudioStep({ project: p, onNext }: { project: Project; onNext: ()
         <Button variant="outline" onClick={exportBrief}><Download /> Export lyrics + music prompt</Button>
         <BeatPanel project={p} beatConfigured={!!integ?.beats[0]?.configured} />
         <MasteringPanel project={p} serviceConfigured={!!integ?.mastering[0]?.configured} />
+        {p.audio_status === "ready" && <SongFeedback projectId={p.id} />}
       </section>
 
       <section className="surface space-y-4 p-6" aria-labelledby="rights">

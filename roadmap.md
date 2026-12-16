@@ -1,7 +1,13 @@
-- [ ] Owner/admin roles and task permissions, verified creator account, display names.
+- [ ] Verify owner/admin roles and task permissions, verified creator account, display-name persistence.
 - [ ] Management portal: team, user lookup, usage metrics, honest provider checks.
 - [ ] Signup, password reset and account settings.
 - [ ] Permission tests and signed-in portal verification.
 - [ ] Distributor dropdown, mobile complete-package download, and monetization platform choices.
 - [x] Phone gallery selection, instant upload previews, optional contact dedication, native sharing.
 - [x] Practical export guidance and direct-upload links for YouTube, TikTok, SoundCloud, and Bandcamp.
+- [ ] Release file and metadata preview matching the downloaded ZIP.
+- [ ] Music prompt quality improvements and private customer ratings.
+- [ ] Pricing, free allowance inclusions and reset policy: awaiting owner decisions after cost review.
+- [ ] Payment setup and entitlements: awaiting seller country, approved prices and provider approval.
+- [ ] Referral rewards and ads: awaiting qualifying-event rules and ad-network selection.
+- [ ] Live music/mastering/distributor checks and publication: awaiting authorized provider access and final release approval.

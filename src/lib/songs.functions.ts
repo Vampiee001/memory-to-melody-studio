@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { checklistForProject, isReleaseReady, type ReleaseMeta } from "@/lib/release";
+import { musicDirection } from "./music-direction";
 
 export const getIntegrationStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -98,7 +99,7 @@ export const generateAudio = createServerFn({ method: "POST" })
     }
     try {
       const bytes = await provider.compose({
-        prompt: claimed.music_prompt, lyrics: claimed.lyrics, lengthSec: claimed.length_sec ?? 30, vocal: claimed.vocal,
+        prompt: `${claimed.music_prompt}\n${musicDirection({ genre: claimed.genre, mood: claimed.mood, language: claimed.language, vocal: claimed.vocal, lengthSec: claimed.length_sec ?? 30 })}`, lyrics: claimed.lyrics, lengthSec: claimed.length_sec ?? 30, vocal: claimed.vocal,
       });
       const path = `${context.userId}/${claimed.id}/${Date.now()}.mp3`;
       const { error: upErr } = await sb.storage.from("audio").upload(path, new Uint8Array(bytes), { contentType: "audio/mpeg" });

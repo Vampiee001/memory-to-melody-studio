@@ -1,6 +1,6 @@
 // Server-only provider adapters. Secrets are read from process.env inside calls only.
-import { createOpenAI } from "@ai-sdk/openai";
-import { Output, streamText, type ModelMessage } from "ai";
+import { streamResponse, generateMusic, GatewayError, type ResponsesInputItem } from "@lovable.dev/ai-gateway";
+import { musicDirection } from "./music-direction";
 import { z } from "zod/v4";
 
 const GATEWAY = "https://ai.gateway.lovable.dev/v1";
@@ -61,11 +61,6 @@ const lovableWriter: SongWriterProvider = {
   async writeSong(b) {
     const key = process.env["LOVABLE_API_KEY"];
     if (!key) throw new ProviderError(503, "No AI writing provider is configured.");
-    const provider = createOpenAI({
-      baseURL: GATEWAY,
-      apiKey: key,
-      headers: { "Lovable-API-Key": key, "X-Lovable-AIG-SDK": "vercel-ai-sdk" },
-    });
     const instructions = `You are a warm, skilled songwriter. Write ORIGINAL lyrics only — never quote or imitate existing songs or real artists.
 Base everything strictly on the user's own context and the photos provided. Do not invent claims about videos; you only receive their file names.
 Return:
@@ -73,40 +68,34 @@ Return:
 - title: a short evocative song title.
 - concept: 2-3 sentences describing the song's story and arc.
 - lyrics: full lyrics with section headers on their own lines in square brackets: [Verse 1], [Pre-Chorus], [Chorus], [Verse 2], [Pre-Chorus], [Chorus], [Bridge], [Final Chorus]. Shorter for a 30-second clip (one verse + chorus).
-- music_prompt: a production brief for a music generator: genre, tempo (BPM), key/feel, instrumentation, vocal style, mood arc. No artist names.`;
+- music_prompt: a production brief for a music generator: genre, tempo (BPM), key/feel, instrumentation, vocal style, mood arc. No artist names. Prioritize singable, natural lines, specific details supplied by the customer, clear pronunciation in their selected language, and an emotionally coherent hook. Do not cram full-song lyrics into a short clip. Include this production direction in the music_prompt:\n${musicDirection(b)}`;
     const keepNote = b.keep
       ? `\nKeep these unchanged and return them exactly: ${JSON.stringify(b.keep)}. Only regenerate: ${b.mode}.`
       : "";
     const text = `Memory context from the user:\n${b.context || "(none given)"}\n\nUploaded media: ${b.mediaSummary}\nMood: ${b.mood ?? "any"}\nGenre: ${b.genre ?? "any"}\nVocals: ${b.vocal ?? "any"}\nLanguage of lyrics: ${b.language ?? "English"}\nTarget length: about ${b.lengthSec} seconds.${keepNote}`;
-    const messages: ModelMessage[] = [
-      {
-        role: "user",
-        content: [
-          { type: "text", text },
-          ...b.images.map((img) => ({ type: "file" as const, data: img.data, mediaType: img.mediaType })),
-        ],
-      },
-    ];
+    const imageContent = b.images.map(img => {
+      let binary = "";
+      for (const byte of img.data) binary += String.fromCharCode(byte);
+      return { type: "input_image" as const, image_url: `data:${img.mediaType};base64,${btoa(binary)}`, detail: "auto" as const };
+    });
+    const input: ResponsesInputItem[] = [{ role: "user", content: [{ type: "input_text", text }, ...imageContent] }];
     try {
-      const result = streamText({
-        model: provider.responses(TEXT_MODEL),
-        instructions,
-        messages,
-        output: Output.object({ schema: songSchema }),
-        providerOptions: {
-          openai: {
-            forceReasoning: true,
-            reasoningEffort: "low",
-            reasoningSummary: "auto",
-            store: false,
-            include: ["reasoning.encrypted_content"],
-          },
-        },
+      const result = await streamResponse({
+        model: TEXT_MODEL, instructions, input,
+        reasoning: { effort: "low", summary: "auto" },
+        include: ["reasoning.encrypted_content"],
+        text: { format: { type: "json_schema", name: "song_draft", strict: true, schema: z.toJSONSchema(songSchema) } },
       });
-      const out = await result.output;
-      return songSchema.parse(out);
+      let output = "";
+      for await (const event of result) {
+        if (event.type === "response.output_text.delta") output += event.delta;
+        if (event.type === "response.refusal.delta") throw new ProviderError(403, "The provider declined this songwriting request.");
+        if (event.type === "response.failed" || event.type === "response.incomplete") throw new ProviderError(502, "The provider could not finish this song. Your saved draft is unchanged.");
+      }
+      return songSchema.parse(JSON.parse(output));
     } catch (e: unknown) {
-      const status = (e as { statusCode?: number }).statusCode ?? 500;
+      if (e instanceof ProviderError) throw e;
+      const status = e instanceof GatewayError ? e.httpStatus ?? 500 : 500;
       console.error("writeSong failed", e);
       throw new ProviderError(status, friendly(status, "Couldn't write the song this time. Please try again."));
     }
@@ -135,20 +124,14 @@ const lyria: MusicProvider = {
     const text = `${prompt}\n${lengthSec > 30 ? `Duration: about ${lengthSec} seconds.\n` : ""}${
       instrumental ? "Instrumental only, no vocals." : `Sing these lyrics:\n${lyrics}`
     }`;
-    const res = await fetch(`${GATEWAY}/music`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, input: [{ type: "user_input", content: [{ type: "text", text }] }] }),
-    });
-    if (!res.ok) {
-      let msg = "";
-      try {
-        const j = (await res.json()) as { error?: { message?: string }; message?: string };
-        msg = j.error?.message ?? j.message ?? "";
-      } catch {}
-      throw new ProviderError(res.status, friendly(res.status, msg));
+    try {
+      const result = await generateMusic({ model, input: [{ type: "user_input", content: [{ type: "text", text }] }] });
+      return await result.arrayBuffer();
+    } catch (e) {
+      console.error("compose failed", e);
+      const status = e instanceof GatewayError ? e.httpStatus ?? 500 : 500;
+      throw new ProviderError(status, friendly(status, "Could not generate audio. Your saved song is unchanged."));
     }
-    return await res.arrayBuffer();
   },
 };
 

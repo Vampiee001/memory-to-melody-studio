@@ -22,6 +22,20 @@
       "when": 1793424208388,
       "tag": "0002_owner_admin_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797413751307,
+      "tag": "0003_song_customer_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797413835746,
+      "tag": "0004_optimize_feedback_access",
+      "breakpoints": true
     }
   ]
 }
