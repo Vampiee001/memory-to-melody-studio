@@ -90,7 +90,7 @@ Return:
       for await (const event of result) {
         if (event.type === "response.output_text.delta") output += event.delta;
         if (event.type === "response.refusal.delta") throw new ProviderError(403, "The provider declined this songwriting request.");
-        if (event.type === "response.failed" || event.type === "response.incomplete") throw new ProviderError(502, "The provider could not finish this song. Your saved draft is unchanged.");
+        if ((event.type as string) === "response.failed" || (event.type as string) === "response.incomplete") throw new ProviderError(502, "The provider could not finish this song. Your saved draft is unchanged.");
       }
       return songSchema.parse(JSON.parse(output));
     } catch (e: unknown) {
@@ -224,7 +224,9 @@ const lovableCover: CoverProvider = {
       try {
         const j = (await res.json()) as { error?: { message?: string }; message?: string };
         msg = j.error?.message ?? j.message ?? "";
-      } catch {}
+      } catch {
+        // Non-JSON error body; fall through with empty message.
+      }
       throw new ProviderError(res.status, friendly(res.status, msg || "Cover generation failed."));
     }
     const j = (await res.json()) as { data?: { b64_json?: string }[] };
