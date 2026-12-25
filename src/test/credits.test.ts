@@ -56,3 +56,39 @@ describe("length paywall", () => {
     expect(loadCredits().balance).toBe(10);
   });
 });
+
+import {
+  CREATOR_PLAN,
+  PRO_PLAN,
+  GIFT_SONG_PRICE_AED,
+  fullSongsForCredits,
+  canUseApiSinger,
+  MAX_REWARDED_INVITES_PER_MONTH,
+  INVITER_REWARD,
+} from "@/lib/credits";
+describe("safe-profit pricing", () => {
+  it("Creator 300 / Pro 1200 credits, Gift AED19", () => {
+    expect(CREATOR_PLAN).toEqual({ priceAed: 29, credits: 300 });
+    expect(PRO_PLAN).toEqual({ priceAed: 79, credits: 1200 });
+    expect(fullSongsForCredits(CREATOR_PLAN.credits)).toBe(20);
+    expect(fullSongsForCredits(PRO_PLAN.credits)).toBe(80);
+    expect(GIFT_SONG_PRICE_AED).toBe(19);
+  });
+  it("API singer only on credit-paid full songs, never free previews", () => {
+    expect(canUseApiSinger(45, 0)).toBe(false); // free daily preview
+    expect(canUseApiSinger(45, 2)).toBe(false); // extra preview credits
+    expect(canUseApiSinger(60, 0)).toBe(false);
+    expect(canUseApiSinger(60, 5)).toBe(true);
+    expect(canUseApiSinger(180, 15)).toBe(true);
+  });
+  it("invite rewards stay capped", () => {
+    expect(MAX_REWARDED_INVITES_PER_MONTH * INVITER_REWARD).toBe(200);
+  });
+});
+import { REWARDED_AD_CREDITS, ADVERTISE_WHATSAPP } from "@/lib/credits";
+describe("monetization placeholders", () => {
+  it("rewarded ad is +5 credits, advertise contact is Mark's WhatsApp", () => {
+    expect(REWARDED_AD_CREDITS).toBe(5);
+    expect(ADVERTISE_WHATSAPP).toBe("971585538382");
+  });
+});

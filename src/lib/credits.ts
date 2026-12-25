@@ -25,6 +25,22 @@ export function creditsForDuration(sec: number): number {
   if (!isFullSong(sec)) return 0;
   return SONG_LENGTHS.find((l) => l.sec >= sec)?.credits ?? 15;
 }
+/** Safe-profit plans: API singer cost only ever runs on credit-paid full songs. */
+export const CREATOR_PLAN = { priceAed: 29, credits: 300 } as const; // ≈20 full 3-min songs
+export const PRO_PLAN = { priceAed: 79, credits: 1200 } as const; // ≈80 full 3-min songs
+export const GIFT_SONG_PRICE_AED = 19;
+export const fullSongsForCredits = (credits: number) => Math.floor(credits / 15);
+/**
+ * Full Arabic Singer (paid external API) gate: only a credit-paid full song
+ * (>45s) may call the API. Free daily previews — and extra previews bought
+ * for 2 credits — always use the local guide engine, so free users can
+ * never burn API balance.
+ */
+export function canUseApiSinger(durationSec: number, creditsSpent: number): boolean {
+  return isFullSong(durationSec) && creditsSpent >= creditsForDuration(durationSec);
+}
+export const REWARDED_AD_CREDITS = 5; // watch ad = +5 credits (coming soon, no fake ads)
+export const ADVERTISE_WHATSAPP = "971585538382"; // Mark Stephen, Master Dubai Realtor
 export const INVITER_REWARD = 20;
 export const FRIEND_WELCOME = 10;
 export const MAX_REWARDED_INVITES_PER_MONTH = 10;

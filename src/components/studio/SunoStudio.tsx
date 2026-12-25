@@ -44,6 +44,7 @@ import {
   isFullSong,
   FREE_DAILY_SONGS,
   DOWNLOAD_COST,
+  canUseApiSinger,
 } from "@/lib/credits";
 import { useCredits } from "@/components/CreditsPanel";
 import { Link } from "@tanstack/react-router";
@@ -149,7 +150,11 @@ export function SunoStudio() {
     }
     setBusy(0.05);
     try {
-      if (singer === "api" && !base.instrumental && !variationOf) {
+      if (singer === "api" && !base.instrumental && !variationOf && !canUseApiSinger(base.durationSec, spend.cost)) {
+        toast.error(
+          "Full Arabic Singer is for credit-paid full songs (1–3 min) — free previews use the guide vocal.",
+        );
+      } else if (singer === "api" && !base.instrumental && !variationOf) {
         if (!singerConfigured) {
           toast.error(
             "Full Arabic Singer setup needed (server API key) — using guide vocal instead.",
@@ -372,6 +377,39 @@ export function SunoStudio() {
             Arabic singing voice needs an external vocal API provider, coming later.
           </p>
         </div>
+
+        {!instrumental && (
+          <div>
+            <p className="mb-2 text-sm font-medium">Singer</p>
+            <div className="flex flex-wrap gap-2">
+              <button className={chip(singer === "guide")} onClick={() => setSinger("guide")}>
+                Guide vocal · free previews
+              </button>
+              <button
+                className={chip(singer === "api")}
+                onClick={() => setSinger("api")}
+                aria-disabled={!isFullSong(duration)}
+              >
+                {!isFullSong(duration) && <Lock className="mr-1 inline size-3.5" />}
+                Full Arabic Singer · credit songs only
+              </button>
+              {singer === "api" &&
+                (["male", "female"] as const).map((g) => (
+                  <button key={g} className={chip(vocalGender === g)} onClick={() => setVocalGender(g)}>
+                    {g === "male" ? "Male" : "Female"}
+                  </button>
+                ))}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Free 45-second previews (3/day) always use the local guide engine. The Full Arabic
+              Singer API only runs on a credit-paid full song (1 min 5 · 2 min 10 · 3 min 15
+              credits), so free use never burns API cost.
+              {singerConfigured === false
+                ? " Singer API setup still needed on the server — guide vocal is used until then."
+                : ""}
+            </p>
+          </div>
+        )}
 
         <div>
           <p className="mb-2 text-sm font-medium">Song length</p>
