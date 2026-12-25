@@ -13,6 +13,8 @@ export const STYLES = [
   "Lo-fi",
   "Cinematic",
   "Arabic Oud Fusion",
+  "Khaleeji",
+  "Arabic Pop",
   "Bollywood",
   "EDM",
   "Acoustic",
@@ -49,6 +51,7 @@ export interface TrackSpec {
   lyrics: string;
   seed: number;
   quality?: Quality;
+  language?: "en" | "ar";
 }
 
 export function hashSeed(s: string): number {
@@ -162,6 +165,10 @@ const SCALES = {
   minor: [0, 2, 3, 5, 7, 8, 10],
   dorian: [0, 2, 3, 5, 7, 9, 10],
   hijaz: [0, 1, 4, 5, 7, 8, 10],
+  // Maqam colours (quarter-tones approximated to nearest semitone in 12-TET synth)
+  bayati: [0, 1, 3, 5, 7, 8, 10],
+  rast: [0, 2, 4, 5, 7, 9, 10],
+  nahawand: [0, 2, 3, 5, 7, 8, 11],
   bhairavi: [0, 1, 3, 5, 7, 8, 10],
   penta: [0, 2, 4, 7, 9],
   minPenta: [0, 3, 5, 7, 10],
@@ -201,7 +208,8 @@ interface Profile {
   chorusProg: Chord[];
   bridgeProg: Chord[];
   swing: number; // 0..0.5 of a 16th
-  drums: "pop" | "lofi" | "edm" | "rock" | "afro" | "ballad" | "cinematic" | "folk" | "none";
+  drums:
+    "pop" | "lofi" | "edm" | "rock" | "afro" | "ballad" | "cinematic" | "folk" | "darbuka" | "none";
   bass: "root8" | "syncopated" | "walking" | "fourFloor" | "sparse" | "octave";
   lead: "bright" | "warm" | "pluck" | "piano" | "supersaw" | "strings";
   comp: "piano" | "pluck" | "stab" | "arp" | "pad";
@@ -229,9 +237,36 @@ function profileFor(style: Style, mood: Mood): Profile {
         verseProg: [CH.hI, CH.hVII, CH.hVI, CH.hV],
         chorusProg: [CH.hI, CH.hVI, CH.hVII, CH.hI],
         bridgeProg: [CH.hVI, CH.hVII, CH.hI, CH.hV],
-        drums: "folk",
+        drums: "darbuka",
         bass: "sparse",
         lead: "pluck",
+        comp: "pluck",
+      };
+    case "Khaleeji":
+      return {
+        ...base,
+        scale: sad ? SCALES.bayati : SCALES.rast,
+        roots: [50, 53],
+        verseProg: [CH.hI, CH.hVII, CH.hVI, CH.hI],
+        chorusProg: [CH.hI, CH.hVI, CH.hVII, CH.hI],
+        bridgeProg: [CH.hVI, CH.hI, CH.hVII, CH.hV],
+        swing: 0.08,
+        drums: "darbuka", // samri-style dum/tek groove
+        bass: "syncopated",
+        lead: "pluck", // oud-like pluck
+        comp: "pluck",
+      };
+    case "Arabic Pop":
+      return {
+        ...base,
+        scale: SCALES.hijaz,
+        roots: [53, 55],
+        verseProg: [CH.hI, CH.hVI, CH.hVII, CH.hI],
+        chorusProg: [CH.hI, CH.hVII, CH.hVI, CH.hV],
+        bridgeProg: [CH.hVI, CH.hVII, CH.hI, CH.hI],
+        drums: "darbuka",
+        bass: "root8",
+        lead: "bright",
         comp: "pluck",
       };
     case "Bollywood":
@@ -769,6 +804,8 @@ export async function renderTrack(
     ballad: ["....s.......s...", "k...s.......s.h."],
     cinematic: ["k.......k.......", "k...t...k...t..."],
     folk: ["k.x.s.xxk.x.s.xx", "k.x.s.xxk.xxs.xx"],
+    // darbuka: k=dum (low), s=tek (rim), x=ka/shaker — wahda & khaleeji grooves
+    darbuka: ["k..sk..sk.s.k.s.", "k.xsk.xsk.xsk.xs"],
     none: ["................"],
   };
 
@@ -989,6 +1026,42 @@ export async function renderTrack(
         } else {
           // Guide vocal-line: warm formant synth with vibrato + glide,
           // doubled softly by the lead instrument underneath.
+          // Arabic mode: melisma-like grace notes (upper-neighbour turn into
+          // the note, tail ornament on long notes) — ornamented guide line,
+          // NOT a real human Arabic singer.
+          const arabicGuide = isArabicStyle(spec.style) || spec.language === "ar";
+          if (arabicGuide && e.accent > 0.7) {
+            const grace = degreeMidi(root, prof.scale, e.degree + 1);
+            voice(grace, Math.max(0, t - step16 * 0.55), step16 * 0.6, {
+              vol: vol * 0.55,
+              attack: 0.02,
+              layers: [
+                ["sine", 0, 0.85],
+                ["sawtooth", 0, 0.25],
+              ],
+              filter: 2400,
+              vibrato: 18,
+              formant: true,
+              reverb: 0.4,
+              ...(prevMidi !== undefined ? { glideFrom: prevMidi } : {}),
+            });
+            if (e.lenSteps >= 4) {
+              const tail = degreeMidi(root, prof.scale, e.degree - 1);
+              voice(tail, t + len * 0.78, len * 0.22, {
+                vol: vol * 0.5,
+                attack: 0.02,
+                layers: [
+                  ["sine", 0, 0.85],
+                  ["sawtooth", 0, 0.22],
+                ],
+                filter: 2300,
+                vibrato: 20,
+                formant: true,
+                reverb: 0.42,
+                glideFrom: midi,
+              });
+            }
+          }
           voice(midi, t, len, {
             vol: vol * 1.15,
             attack: 0.045,
@@ -1070,9 +1143,49 @@ const HOOK_LINES: Record<string, [string, string]> = {
   Melancholy: ["Hold this memory through the rain", "Every heartbeat knows the pain"],
   Celebration: ["Raise your hands and let it shine", "Every heartbeat right on time"],
 };
+export const ARABIC_STYLES: Style[] = ["Arabic Oud Fusion", "Khaleeji", "Arabic Pop"];
+export const isArabicStyle = (style: Style) => ARABIC_STYLES.includes(style);
+export const hasArabic = (text: string) => /[\u0600-\u06FF]/.test(text);
+const AR_HOOK: Record<string, [string, string]> = {
+  Joyful: ["خلّي اللحظة تنوّر دربنا", "كل نبضة قلب تقرّبنا"],
+  Romantic: ["قرّب مني في ضيّ المسا", "كل نبضة فيك ما تُنسى"],
+  Nostalgic: ["خلّي الذكرى تغنّي لنا", "كل نبضة ترجع بنا"],
+  Calm: ["خذ نفسك وخلّي الهدوء", "كل نبضة نور وصفاء"],
+  Epic: ["ارفع حلمك فوق السما", "كل نبضة تصنع مجدنا"],
+  Hopeful: ["خلّي الوعد يكبر معنا", "كل نبضة تفتح بابنا"],
+  Melancholy: ["خلّي الذكرى تمرّ بهدوء", "كل نبضة تحكي الشوق"],
+  Celebration: ["ارفع ايدك وغنّي معنا", "كل نبضة فرحة لنا"],
+};
+/** Original Arabic lyrics, structured, repeating hook. */
+export function draftArabicLyrics(prompt: string, mood: Mood, title?: string): string {
+  const theme = hasArabic(prompt)
+    ? prompt.trim().replace(/\s+/g, " ").slice(0, 80)
+    : "ذكرى غالية في قلوبنا";
+  const songTitle = title?.trim() || (hasArabic(prompt) ? suggestTitle(prompt) : "ذكرى ذهبية");
+  const [h1, h2] = AR_HOOK[mood] ?? AR_HOOK["Nostalgic"]!;
+  const chorus = `[الكورس]\n${h1}\n${h2}\n${songTitle}، لقينا طريقنا\nهذي أغنيتنا، تبقى معنا`;
+  return [
+    `[المقطع الأول]\nلسّا أشوفها بوضوح — ${theme}\nكل لحظة صغيرة تقرّبني منك\nالوقت يمرّ والإحساس باقي\nمكتوب بالذهب على أيامنا`,
+    `[قبل الكورس]\nوإذا جاء الليل بهدوء\nفي قلوبنا نور ما يطفي`,
+    chorus,
+    `[المقطع الثاني]\nوجوه وأماكن أحملها داخلي\nالحب نهر ونمشي مع التيار\nلو بكرة أخذنا بعيد\nهذا اللحن يخلّيك قريب`,
+    `[قبل الكورس]\nولو الطريق صار صعب\nصوتك هو بيتي وقلبي`,
+    chorus,
+    `[الجسر]\nفي ضيّ المسا وفي هدوء الليل\nكل طريق يرجّعني إليك\nقولها مرة، قولها بصدق\n${songTitle} — أنا عندك`,
+    `[الكورس الأخير]\n${h1}\n${h2}\n${songTitle}، لقينا طريقنا\nهذي أغنيتنا، تبقى معنا\n${h1}\nهذي أغنيتنا، تبقى معنا`,
+    `[الخاتمة]\n${songTitle}… تبقى معنا`,
+  ].join("\n\n");
+}
 /** Original structured lyrics: verse/pre-chorus/chorus/bridge/outro, rhymed
- *  couplets, repeating hook, theme woven from the user's own prompt. */
-export function draftLyrics(prompt: string, mood: Mood, title?: string): string {
+ *  couplets, repeating hook, theme woven from the user's own prompt.
+ *  Arabic prompt or language="ar" → original Arabic lyrics. */
+export function draftLyrics(
+  prompt: string,
+  mood: Mood,
+  title?: string,
+  language?: "en" | "ar",
+): string {
+  if (language === "ar" || hasArabic(prompt)) return draftArabicLyrics(prompt, mood, title);
   const theme = (
     prompt.trim().replace(/\s+/g, " ").slice(0, 80) || "the days we keep returning to"
   ).replace(/[.!?]+$/, "");
@@ -1111,6 +1224,13 @@ export function suggestTitle(prompt: string): string {
     "just",
     "like",
   ]);
+  if (hasArabic(prompt)) {
+    const ar = prompt
+      .replace(/[^\u0600-\u06FF ]/g, "")
+      .split(/\s+/)
+      .filter((w) => w.length > 2);
+    if (ar.length) return ar.slice(0, 3).join(" ");
+  }
   const words = prompt
     .replace(/[^a-zA-Z ]/g, "")
     .split(/\s+/)

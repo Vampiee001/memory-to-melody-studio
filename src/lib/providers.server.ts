@@ -1,20 +1,31 @@
 // Server-only provider adapters. Secrets are read from process.env inside calls only.
-import { streamResponse, generateMusic, GatewayError, type ResponsesInputItem } from "@lovable.dev/ai-gateway";
+import {
+  streamResponse,
+  generateMusic,
+  GatewayError,
+  type ResponsesInputItem,
+} from "@lovable.dev/ai-gateway";
 import { musicDirection } from "./music-direction";
+import { generateMurekaSong, type ArabicSongInput, type MurekaSong } from "./mureka";
 import { z } from "zod/v4";
 
 const GATEWAY = "https://ai.gateway.lovable.dev/v1";
 const TEXT_MODEL = "openai/gpt-6-astra";
 
 export class ProviderError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message);
   }
 }
 
 function friendly(status: number, fallback: string) {
-  if (status === 402) return "AI credits are used up for this workspace. Add credits to keep generating.";
-  if (status === 429) return "The AI service is busy right now. Please wait a minute and try again.";
+  if (status === 402)
+    return "AI credits are used up for this workspace. Add credits to keep generating.";
+  if (status === 429)
+    return "The AI service is busy right now. Please wait a minute and try again.";
   if (status === 401) return "The AI provider isn't configured correctly.";
   if (status === 403) return fallback || "The AI provider declined this request.";
   return fallback || "The AI provider returned an error.";
@@ -73,31 +84,57 @@ Return:
       ? `\nKeep these unchanged and return them exactly: ${JSON.stringify(b.keep)}. Only regenerate: ${b.mode}.`
       : "";
     const text = `Memory context from the user:\n${b.context || "(none given)"}\n\nUploaded media: ${b.mediaSummary}\nMood: ${b.mood ?? "any"}\nGenre: ${b.genre ?? "any"}\nVocals: ${b.vocal ?? "any"}\nLanguage of lyrics: ${b.language ?? "English"}\nTarget length: about ${b.lengthSec} seconds.${keepNote}`;
-    const imageContent = b.images.map(img => {
+    const imageContent = b.images.map((img) => {
       let binary = "";
       for (const byte of img.data) binary += String.fromCharCode(byte);
-      return { type: "input_image" as const, image_url: `data:${img.mediaType};base64,${btoa(binary)}`, detail: "auto" as const };
+      return {
+        type: "input_image" as const,
+        image_url: `data:${img.mediaType};base64,${btoa(binary)}`,
+        detail: "auto" as const,
+      };
     });
-    const input: ResponsesInputItem[] = [{ role: "user", content: [{ type: "input_text", text }, ...imageContent] }];
+    const input: ResponsesInputItem[] = [
+      { role: "user", content: [{ type: "input_text", text }, ...imageContent] },
+    ];
     try {
       const result = await streamResponse({
-        model: TEXT_MODEL, instructions, input,
+        model: TEXT_MODEL,
+        instructions,
+        input,
         reasoning: { effort: "low", summary: "auto" },
         include: ["reasoning.encrypted_content"],
-        text: { format: { type: "json_schema", name: "song_draft", strict: true, schema: z.toJSONSchema(songSchema) } },
+        text: {
+          format: {
+            type: "json_schema",
+            name: "song_draft",
+            strict: true,
+            schema: z.toJSONSchema(songSchema),
+          },
+        },
       });
       let output = "";
       for await (const event of result) {
         if (event.type === "response.output_text.delta") output += event.delta;
-        if (event.type === "response.refusal.delta") throw new ProviderError(403, "The provider declined this songwriting request.");
-        if ((event.type as string) === "response.failed" || (event.type as string) === "response.incomplete") throw new ProviderError(502, "The provider could not finish this song. Your saved draft is unchanged.");
+        if (event.type === "response.refusal.delta")
+          throw new ProviderError(403, "The provider declined this songwriting request.");
+        if (
+          (event.type as string) === "response.failed" ||
+          (event.type as string) === "response.incomplete"
+        )
+          throw new ProviderError(
+            502,
+            "The provider could not finish this song. Your saved draft is unchanged.",
+          );
       }
       return songSchema.parse(JSON.parse(output));
     } catch (e: unknown) {
       if (e instanceof ProviderError) throw e;
-      const status = e instanceof GatewayError ? e.httpStatus ?? 500 : 500;
+      const status = e instanceof GatewayError ? (e.httpStatus ?? 500) : 500;
       console.error("writeSong failed", e);
-      throw new ProviderError(status, friendly(status, "Couldn't write the song this time. Please try again."));
+      throw new ProviderError(
+        status,
+        friendly(status, "Couldn't write the song this time. Please try again."),
+      );
     }
   },
 };
@@ -109,7 +146,12 @@ export interface MusicProvider {
   id: string;
   label: string;
   isConfigured(): boolean;
-  compose(input: { prompt: string; lyrics: string; lengthSec: number; vocal?: string | null }): Promise<ArrayBuffer>;
+  compose(input: {
+    prompt: string;
+    lyrics: string;
+    lengthSec: number;
+    vocal?: string | null;
+  }): Promise<ArrayBuffer>;
 }
 
 const lyria: MusicProvider = {
@@ -125,12 +167,18 @@ const lyria: MusicProvider = {
       instrumental ? "Instrumental only, no vocals." : `Sing these lyrics:\n${lyrics}`
     }`;
     try {
-      const result = await generateMusic({ model, input: [{ type: "user_input", content: [{ type: "text", text }] }] });
+      const result = await generateMusic({
+        model,
+        input: [{ type: "user_input", content: [{ type: "text", text }] }],
+      });
       return await result.arrayBuffer();
     } catch (e) {
       console.error("compose failed", e);
-      const status = e instanceof GatewayError ? e.httpStatus ?? 500 : 500;
-      throw new ProviderError(status, friendly(status, "Could not generate audio. Your saved song is unchanged."));
+      const status = e instanceof GatewayError ? (e.httpStatus ?? 500) : 500;
+      throw new ProviderError(
+        status,
+        friendly(status, "Could not generate audio. Your saved song is unchanged."),
+      );
     }
   },
 };
@@ -160,7 +208,8 @@ const genericDistributor: DistributorAdapter = {
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify(pkg),
     });
-    if (!res.ok) throw new ProviderError(res.status, `Distributor rejected the submission (${res.status}).`);
+    if (!res.ok)
+      throw new ProviderError(res.status, `Distributor rejected the submission (${res.status}).`);
     const j = (await res.json().catch(() => ({}))) as { id?: string; reference?: string };
     return { reference: j.reference ?? j.id ?? "submitted" };
   },
@@ -181,7 +230,12 @@ const lyriaBeat: BeatProvider = {
   label: "Lovable AI music (Google Lyria, instrumental)",
   isConfigured: () => !!process.env["LOVABLE_API_KEY"],
   generate: ({ prompt, lengthSec }) =>
-    lyria.compose({ prompt: `${prompt}\nBackground beat / instrumental bed for a vocalist.`, lyrics: "", lengthSec, vocal: "Instrumental" }),
+    lyria.compose({
+      prompt: `${prompt}\nBackground beat / instrumental bed for a vocalist.`,
+      lyrics: "",
+      lengthSec,
+      vocal: "Instrumental",
+    }),
 };
 
 export const beatProviders = { "lovable-lyria-beat": lyriaBeat } as const;
@@ -191,7 +245,10 @@ export interface CoverProvider {
   id: string;
   label: string;
   isConfigured(): boolean;
-  generate(input: { prompt: string; reference?: { data: Uint8Array; mediaType: string; name: string } | undefined }): Promise<Uint8Array>;
+  generate(input: {
+    prompt: string;
+    reference?: { data: Uint8Array; mediaType: string; name: string } | undefined;
+  }): Promise<Uint8Array>;
 }
 
 const IMAGE_MODEL = "openai/gpt-image-2.5-sunburst";
@@ -210,8 +267,15 @@ const lovableCover: CoverProvider = {
       form.set("prompt", prompt);
       form.set("size", "1024x1024");
       form.set("quality", "medium");
-      form.append("image[]", new File([new Uint8Array(reference.data)], reference.name, { type: reference.mediaType }));
-      res = await fetch(`${GATEWAY}/images/edits`, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
+      form.append(
+        "image[]",
+        new File([new Uint8Array(reference.data)], reference.name, { type: reference.mediaType }),
+      );
+      res = await fetch(`${GATEWAY}/images/edits`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}` },
+        body: form,
+      });
     } else {
       res = await fetch(`${GATEWAY}/images/generations`, {
         method: "POST",
@@ -231,7 +295,8 @@ const lovableCover: CoverProvider = {
     }
     const j = (await res.json()) as { data?: { b64_json?: string }[] };
     const b64 = j.data?.[0]?.b64_json;
-    if (!b64) throw new ProviderError(502, "The image service returned no picture. Please try again.");
+    if (!b64)
+      throw new ProviderError(502, "The image service returned no picture. Please try again.");
     const bin = atob(b64);
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -265,11 +330,49 @@ const externalMastering: MasteringProvider = {
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ audio_url: audioUrl, file_name: fileName, output_format: "wav" }),
     });
-    if (!res.ok) throw new ProviderError(res.status, `Mastering service rejected the file (${res.status}).`);
+    if (!res.ok)
+      throw new ProviderError(res.status, `Mastering service rejected the file (${res.status}).`);
     const type = res.headers.get("content-type") ?? "";
-    if (!type.includes("audio")) throw new ProviderError(502, "Mastering service did not return audio.");
+    if (!type.includes("audio"))
+      throw new ProviderError(502, "Mastering service did not return audio.");
     return await res.arrayBuffer();
   },
 };
 
 export const masteringProviders = { "mastering-api": externalMastering } as const;
+
+// ---------- Full Arabic singer (Mureka lyrics-to-song) ----------
+// Internal pricing note (research 2026-12-25): trial top-up $10 once;
+// lyrics-to-song V9 $0.045/song, V9.5 $0.15/song. Key: MUREKA_API_KEY env only.
+// Arabic is not in Mureka's published lyric-language list yet — verify with a
+// real key before claiming live Arabic singing; guide vocal is the fallback.
+export interface ArabicSingerProvider {
+  id: string;
+  label: string;
+  isConfigured(): boolean;
+  sing(input: ArabicSongInput): Promise<MurekaSong>;
+}
+const murekaArabicSinger: ArabicSingerProvider = {
+  id: "mureka-arabic-singer",
+  label: "Full Arabic Singer (Mureka API)",
+  isConfigured: () => !!process.env["MUREKA_API_KEY"],
+  async sing(input) {
+    const key = process.env["MUREKA_API_KEY"];
+    if (!key)
+      throw new ProviderError(
+        503,
+        "Full Arabic Singer setup needed: add MUREKA_API_KEY on the server. Guide vocal still works.",
+      );
+    try {
+      return await generateMurekaSong(fetch, key, input, {
+        model: process.env["MUREKA_MODEL"] ?? "auto",
+      });
+    } catch (e) {
+      throw new ProviderError(
+        502,
+        e instanceof Error ? e.message : "Arabic singer generation failed.",
+      );
+    }
+  },
+};
+export const arabicSingerProviders = { "mureka-arabic-singer": murekaArabicSinger } as const;

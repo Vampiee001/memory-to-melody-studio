@@ -12,6 +12,7 @@ import {
   ThumbsUp,
   ThumbsDown,
   CopyPlus,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -26,12 +27,27 @@ import {
   renderTrack,
   draftLyrics,
   suggestTitle,
+  isArabicStyle,
+  hasArabic,
   type Style,
   type Mood,
   type Quality,
   type TrackSpec,
 } from "@/lib/generative";
-import { spendGenerate, refundGenerate, spendDownload, qualifyFirstSong, GENERATE_COST } from "@/lib/credits";
+import {
+  spendGenerate,
+  refundGenerate,
+  spendDownload,
+  qualifyFirstSong,
+  SONG_LENGTHS,
+  creditsForDuration,
+  isFullSong,
+  FREE_DAILY_SONGS,
+  DOWNLOAD_COST,
+} from "@/lib/credits";
+import { useCredits } from "@/components/CreditsPanel";
+import { Link } from "@tanstack/react-router";
+import { getArabicSingerStatus, generateArabicSong } from "@/lib/songs.functions";
 
 interface Creation extends TrackSpec {
   id: string;
@@ -39,6 +55,9 @@ interface Creation extends TrackSpec {
   peaks: number[];
   rating?: 1 | -1;
   sections?: string[];
+  preview?: boolean;
+  externalUrl?: string;
+  singer?: string;
 }
 const KEY = "memorymelody-creations-v1";
 const load = (): Creation[] => {
@@ -55,8 +74,23 @@ export function SunoStudio() {
   const [mood, setMood] = useState<Mood>("Nostalgic");
   const [tempo, setTempo] = useState(96);
   const [duration, setDuration] = useState(45);
+  const credits = useCredits();
+  const cost = creditsForDuration(duration);
+  const freeLeft = credits ? Math.max(0, FREE_DAILY_SONGS - credits.freeUsed) : FREE_DAILY_SONGS;
+  const canAfford = !isFullSong(duration)
+    ? freeLeft > 0 || (credits?.balance ?? 0) >= 2
+    : (credits?.balance ?? 0) >= cost;
   const [intensity, setIntensity] = useState(60);
   const [instrumental, setInstrumental] = useState(false);
+  const [language, setLanguage] = useState<"en" | "ar">("en");
+  const [singer, setSinger] = useState<"guide" | "api">("guide");
+  const [vocalGender, setVocalGender] = useState<"male" | "female">("male");
+  const [singerConfigured, setSingerConfigured] = useState<boolean | null>(null);
+  useEffect(() => {
+    getArabicSingerStatus()
+      .then((r) => setSingerConfigured(r.configured))
+      .catch(() => setSingerConfigured(false));
+  }, []);
   const [customLyrics, setCustomLyrics] = useState(false);
   const [lyrics, setLyrics] = useState("");
   const [title, setTitle] = useState("");
@@ -99,14 +133,65 @@ export function SunoStudio() {
             ? ""
             : customLyrics && lyrics.trim()
               ? lyrics
-              : draftLyrics(prompt, mood),
+              : draftLyrics(prompt, mood, undefined, language),
           seed: Math.floor(Math.random() * 1e9),
           quality,
+          language,
         };
-    const spend = spendGenerate();
-    if (!spend) { toast.error(`Out of free songs today — need ${GENERATE_COST} credits. Invite friends to earn more.`); return; }
+    const spend = spendGenerate(base.durationSec);
+    if (!spend) {
+      toast.error(
+        isFullSong(base.durationSec)
+          ? `Full song needs ${creditsForDuration(base.durationSec)} credits — invite friends to earn, or see pricing.`
+          : "Out of free previews today — need 2 credits. Invite friends to earn more.",
+      );
+      return;
+    }
     setBusy(0.05);
     try {
+      if (singer === "api" && !base.instrumental && !variationOf) {
+        if (!singerConfigured) {
+          toast.error(
+            "Full Arabic Singer setup needed (server API key) — using guide vocal instead.",
+          );
+        } else {
+          try {
+            const res = await generateArabicSong({
+              data: {
+                lyrics: base.lyrics || draftLyrics(base.prompt, base.mood, base.title, "ar"),
+                style: base.style,
+                mood: base.mood,
+                gender: vocalGender,
+                durationSec: base.durationSec,
+                title: base.title,
+              },
+            });
+            if (res.ok) {
+              const c: Creation = {
+                ...base,
+                id: crypto.randomUUID(),
+                createdAt: Date.now(),
+                peaks: Array.from(
+                  { length: 48 },
+                  (_, i) => 0.35 + 0.5 * Math.abs(Math.sin(i * 1.7)),
+                ),
+                preview: !isFullSong(base.durationSec),
+                externalUrl: res.url,
+                singer: `Full Arabic Singer (${vocalGender})`,
+              };
+              save([c, ...libraryRef.current]);
+              if (qualifyFirstSong())
+                toast.success("First song done — your inviter earns +20 credits 🎁");
+              toast.success("Full Arabic Singer track ready — press play 🎵");
+              void play(c);
+              return;
+            }
+            toast.error(`${res.error} Using guide vocal instead.`);
+          } catch {
+            toast.error("Full Arabic Singer needs sign-in / failed — using guide vocal instead.");
+          }
+        }
+      }
       const r = await renderTrack(base, setBusy);
       const c: Creation = {
         ...base,
@@ -114,6 +199,7 @@ export function SunoStudio() {
         createdAt: Date.now(),
         peaks: r.peaks,
         sections: r.sections.map((x) => x.name),
+        preview: !isFullSong(base.durationSec),
       };
       urls.current.set(c.id, URL.createObjectURL(r.blob));
       save([c, ...libraryRef.current]);
@@ -121,7 +207,7 @@ export function SunoStudio() {
       toast.success("Your track is ready — press play 🎵");
       void play(c);
     } catch {
-      refundGenerate(spend.usedFree);
+      refundGenerate(spend);
       toast.error("Generation failed in this browser — credits refunded, try a shorter length.");
     } finally {
       setBusy(0);
@@ -138,6 +224,7 @@ export function SunoStudio() {
   }
 
   async function blobUrl(c: Creation): Promise<string> {
+    if (c.externalUrl) return c.externalUrl;
     const hit = urls.current.get(c.id);
     if (hit) return hit;
     const r = await renderTrack(c);
@@ -158,7 +245,13 @@ export function SunoStudio() {
     setPlayingId(c.id);
   }
   async function download(c: Creation) {
-    if (!spendDownload()) { toast.error("Need 2 credits for WAV download — invite friends to earn."); return; }
+    // Full songs include WAV — no double charge. Preview WAV = 2 credits.
+    if (!isFullSong(c.durationSec) && !spendDownload()) {
+      toast.error(
+        `Need ${DOWNLOAD_COST} credits for preview WAV — invite friends to earn. Full songs include WAV.`,
+      );
+      return;
+    }
     const a = document.createElement("a");
     a.href = await blobUrl(c);
     a.download = `${c.title.replace(/[^\w ]/g, "")}.wav`;
@@ -202,7 +295,8 @@ export function SunoStudio() {
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             rows={3}
-            placeholder="e.g. My daughter's first steps in our Dubai home, sunset through the window…"
+            dir={hasArabic(prompt) ? "rtl" : undefined}
+            placeholder="e.g. My daughter's first steps in Dubai… / ذكرى جميلة في دبي…"
           />
         </div>
 
@@ -233,7 +327,14 @@ export function SunoStudio() {
           <p className="mb-2 text-sm font-medium">Style</p>
           <div className="flex flex-wrap gap-2">
             {STYLES.map((s) => (
-              <button key={s} className={chip(style === s)} onClick={() => setStyle(s)}>
+              <button
+                key={s}
+                className={chip(style === s)}
+                onClick={() => {
+                  setStyle(s);
+                  if (isArabicStyle(s)) setLanguage("ar");
+                }}
+              >
                 {s}
               </button>
             ))}
@@ -250,10 +351,67 @@ export function SunoStudio() {
           </div>
         </div>
 
+        <div>
+          <p className="mb-2 text-sm font-medium">Lyrics language</p>
+          <div className="flex gap-2">
+            {(
+              [
+                ["English", "en"],
+                ["العربية Arabic", "ar"],
+              ] as const
+            ).map(([label, val]) => (
+              <button key={val} className={chip(language === val)} onClick={() => setLanguage(val)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Arabic styles use maqam scales, oud-like pluck and darbuka rhythm. Write your memory in
+            Arabic for Arabic lyrics. Honest note: our in-browser artist sings a guide vocal melody
+            (with Arabic melisma-style ornaments) — not a real human Arabic singer yet. A real
+            Arabic singing voice needs an external vocal API provider, coming later.
+          </p>
+        </div>
+
+        <div>
+          <p className="mb-2 text-sm font-medium">Song length</p>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Song length">
+            {SONG_LENGTHS.map((l) => {
+              const locked = l.full && (credits?.balance ?? 0) < l.credits;
+              return (
+                <button
+                  key={l.sec}
+                  role="radio"
+                  aria-checked={duration === l.sec}
+                  onClick={() => setDuration(l.sec)}
+                  className={`rounded-2xl border p-3 text-left transition ${duration === l.sec ? "border-gold bg-gold/15" : "border-border hover:border-gold/50"}`}
+                >
+                  <span className="flex items-center gap-1.5 font-medium">
+                    {locked && <Lock className="size-4 text-gold" />}
+                    {l.label}
+                  </span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{l.detail}</span>
+                  <span className="mt-1 block text-sm text-gold">
+                    {l.full ? `${l.credits} credits` : `Free · ${freeLeft} left today`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {!canAfford && (
+            <p className="mt-2 rounded-xl bg-muted px-3 py-2 text-sm">
+              Not enough credits ({credits?.balance ?? 0}).{" "}
+              <Link to="/pricing" className="text-gold underline">
+                Invite friends to earn free credits, or see plans
+              </Link>{" "}
+              — paid checkout coming soon.
+            </p>
+          )}
+        </div>
+
         {(
           [
             ["Tempo", tempo, setTempo, 60, 160, `${tempo} BPM`],
-            ["Length", duration, setDuration, 15, 120, `${duration}s`],
             [
               "Intensity (background-music energy)",
               intensity,
@@ -288,7 +446,8 @@ export function SunoStudio() {
                 checked={customLyrics}
                 onChange={(e) => {
                   setCustomLyrics(e.target.checked);
-                  if (e.target.checked && !lyrics) setLyrics(draftLyrics(prompt, mood));
+                  if (e.target.checked && !lyrics)
+                    setLyrics(draftLyrics(prompt, mood, undefined, language));
                 }}
               />
               Custom lyrics (verse / chorus)
@@ -299,6 +458,7 @@ export function SunoStudio() {
                 onChange={(e) => setLyrics(e.target.value)}
                 rows={8}
                 aria-label="Custom lyrics"
+                dir={language === "ar" || hasArabic(lyrics) ? "rtl" : undefined}
               />
             )}
           </div>
@@ -318,7 +478,14 @@ export function SunoStudio() {
           disabled={busy > 0}
           onClick={() => void generate()}
         >
-          <Sparkles /> {busy > 0 ? `Composing… ${Math.round(busy * 100)}%` : "Generate"}
+          <Sparkles />{" "}
+          {busy > 0
+            ? `Composing… ${Math.round(busy * 100)}%`
+            : isFullSong(duration)
+              ? `Generate full song · ${cost} credits`
+              : freeLeft > 0
+                ? "Generate free preview"
+                : "Generate preview · 2 credits"}
         </Button>
         <div>
           <p className="mb-2 text-sm font-medium">Quality</p>
@@ -350,9 +517,11 @@ export function SunoStudio() {
         )}
         <p className="text-xs text-muted-foreground">
           Real original song composed instantly in your browser — intro, verse, pre-chorus, chorus
-          hook, bridge &amp; outro with style drums, bass, reverb and mastering, 3 free songs/day, then credits — invite friends to earn more.
-          Song mode adds a warm guide vocal-line + full structured lyrics. Studio singing vocals
-          need an external music API key (adapter ready, server-side only) — we never fake a singer.
+          hook, bridge &amp; outro with style drums, bass, reverb and mastering, Free 45-second
+          preview 3/day. Full songs: 1 min 5 credits, 2 min 10, 3 min 15 — WAV included, no extra
+          download charge. Invite friends to earn credits. Song mode adds a warm guide vocal-line +
+          full structured lyrics. Real human singing (English or Arabic) needs an external
+          vocal/music API provider key (adapter ready, server-side only) — we never fake a singer.
         </p>
       </section>
 
@@ -374,6 +543,8 @@ export function SunoStudio() {
                 <p className="text-sm capitalize text-muted-foreground">
                   {c.style} · {c.mood} · {c.tempo} BPM · {c.durationSec}s
                   {c.instrumental ? " · instrumental" : ""} · {c.quality ?? "Studio"}
+                  {!isFullSong(c.durationSec) ? " · Preview" : " · Full song"}
+                  {c.singer ? ` · ${c.singer}` : ""}
                 </p>
               </div>
               <Button
@@ -401,14 +572,18 @@ export function SunoStudio() {
             {c.lyrics && (
               <details>
                 <summary className="cursor-pointer text-sm text-gold">Lyrics</summary>
-                <pre className="mt-2 whitespace-pre-wrap font-sans text-sm leading-relaxed">
+                <pre
+                  dir={hasArabic(c.lyrics) ? "rtl" : undefined}
+                  className={`mt-2 whitespace-pre-wrap font-sans text-sm leading-relaxed ${hasArabic(c.lyrics) ? "text-right" : ""}`}
+                >
                   {c.lyrics}
                 </pre>
               </details>
             )}
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => void download(c)}>
-                <Download /> WAV
+                <Download />{" "}
+                {isFullSong(c.durationSec) ? "WAV (included)" : `WAV · ${DOWNLOAD_COST} credits`}
               </Button>
               <Button
                 variant="outline"

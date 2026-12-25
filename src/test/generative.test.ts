@@ -54,6 +54,17 @@ describe("song form", () => {
     }
     expect(planSong(48).some((x) => x.name === "Bridge")).toBe(true);
   });
+  it("preview vs full song durations scale sections (96 BPM, bar=2.5s)", () => {
+    const barsFor = (sec: number) => Math.max(4, Math.floor(sec / 2.5));
+    expect(barsFor(45)).toBe(18);
+    expect(barsFor(180)).toBe(72);
+    for (const sec of [45, 60, 120, 180]) {
+      const plan = planSong(barsFor(sec));
+      expect(plan.reduce((a, x) => a + x.bars, 0)).toBe(barsFor(sec));
+    }
+    expect(planSong(barsFor(180)).length).toBeGreaterThan(planSong(barsFor(45)).length);
+    expect(planSong(barsFor(180)).some((x) => x.name === "Bridge")).toBe(true);
+  });
   it("motifs are singable 2-bar phrases with rests and accents", () => {
     let a = 42;
     const rand = () => {
@@ -85,5 +96,24 @@ describe("mastering loudness", () => {
     masterLoudness([ch], 0.16, -1);
     const { peak } = measurePeakRms([ch]);
     expect(peak).toBeLessThanOrEqual(Math.pow(10, -1 / 20) + 0.001);
+  });
+});
+
+import { STYLES, draftArabicLyrics, hasArabic, isArabicStyle } from "@/lib/generative";
+describe("Arabic first-class", () => {
+  it("has Khaleeji and Arabic Pop styles", () => {
+    expect(STYLES).toContain("Khaleeji");
+    expect(STYLES).toContain("Arabic Pop");
+    expect(isArabicStyle("Khaleeji")).toBe(true);
+    expect(isArabicStyle("Pop")).toBe(false);
+  });
+  it("Arabic prompt gives original Arabic structured lyrics with repeating hook", () => {
+    const l = draftLyrics("ذكرى جميلة في دبي مع أمي", "Nostalgic");
+    expect(hasArabic(l)).toBe(true);
+    expect(l).toContain("[الكورس]");
+    expect(l).toContain("ذكرى جميلة في دبي مع أمي");
+    expect(l.split("خلّي الذكرى تغنّي لنا").length - 1).toBeGreaterThanOrEqual(3);
+    expect(draftArabicLyrics("birthday in Dubai", "Joyful")).toContain("[المقطع الأول]");
+    expect(draftLyrics("birthday", "Joyful", undefined, "ar")).toContain("[الكورس]");
   });
 });
