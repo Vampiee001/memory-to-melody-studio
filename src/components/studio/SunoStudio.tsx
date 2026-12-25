@@ -31,6 +31,7 @@ import {
   type Quality,
   type TrackSpec,
 } from "@/lib/generative";
+import { spendGenerate, refundGenerate, spendDownload, qualifyFirstSong, GENERATE_COST } from "@/lib/credits";
 
 interface Creation extends TrackSpec {
   id: string;
@@ -102,6 +103,8 @@ export function SunoStudio() {
           seed: Math.floor(Math.random() * 1e9),
           quality,
         };
+    const spend = spendGenerate();
+    if (!spend) { toast.error(`Out of free songs today — need ${GENERATE_COST} credits. Invite friends to earn more.`); return; }
     setBusy(0.05);
     try {
       const r = await renderTrack(base, setBusy);
@@ -114,10 +117,12 @@ export function SunoStudio() {
       };
       urls.current.set(c.id, URL.createObjectURL(r.blob));
       save([c, ...libraryRef.current]);
+      if (qualifyFirstSong()) toast.success("First song done — your inviter earns +20 credits 🎁");
       toast.success("Your track is ready — press play 🎵");
       void play(c);
     } catch {
-      toast.error("Generation failed in this browser — try a shorter length.");
+      refundGenerate(spend.usedFree);
+      toast.error("Generation failed in this browser — credits refunded, try a shorter length.");
     } finally {
       setBusy(0);
     }
@@ -153,6 +158,7 @@ export function SunoStudio() {
     setPlayingId(c.id);
   }
   async function download(c: Creation) {
+    if (!spendDownload()) { toast.error("Need 2 credits for WAV download — invite friends to earn."); return; }
     const a = document.createElement("a");
     a.href = await blobUrl(c);
     a.download = `${c.title.replace(/[^\w ]/g, "")}.wav`;
@@ -344,7 +350,7 @@ export function SunoStudio() {
         )}
         <p className="text-xs text-muted-foreground">
           Real original song composed instantly in your browser — intro, verse, pre-chorus, chorus
-          hook, bridge &amp; outro with style drums, bass, reverb and mastering, free, no credits.
+          hook, bridge &amp; outro with style drums, bass, reverb and mastering, 3 free songs/day, then credits — invite friends to earn more.
           Song mode adds a warm guide vocal-line + full structured lyrics. Studio singing vocals
           need an external music API key (adapter ready, server-side only) — we never fake a singer.
         </p>

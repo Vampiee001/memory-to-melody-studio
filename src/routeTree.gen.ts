@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CreateRouteImport } from './routes/create'
 import { Route as DemoRouteImport } from './routes/demo'
 import { Route as McpRouteImport } from './routes/mcp'
+import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SpotifyRouteImport } from './routes/spotify'
 import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
@@ -53,6 +54,11 @@ const DemoRoute = DemoRouteImport.update({
 const McpRoute = McpRouteImport.update({
   id: '/mcp',
   path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -115,6 +121,7 @@ export interface FileRoutesByFullPath {
   '/create': typeof CreateRoute
   '/demo': typeof DemoRoute
   '/mcp': typeof McpRoute
+  '/pricing': typeof PricingRoute
   '/reset-password': typeof ResetPasswordRoute
   '/spotify': typeof SpotifyRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -132,6 +139,7 @@ export interface FileRoutesByTo {
   '/create': typeof CreateRoute
   '/demo': typeof DemoRoute
   '/mcp': typeof McpRoute
+  '/pricing': typeof PricingRoute
   '/reset-password': typeof ResetPasswordRoute
   '/spotify': typeof SpotifyRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -151,6 +159,7 @@ export interface FileRoutesById {
   '/create': typeof CreateRoute
   '/demo': typeof DemoRoute
   '/mcp': typeof McpRoute
+  '/pricing': typeof PricingRoute
   '/reset-password': typeof ResetPasswordRoute
   '/spotify': typeof SpotifyRoute
   '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/create'
     | '/demo'
     | '/mcp'
+    | '/pricing'
     | '/reset-password'
     | '/spotify'
     | '/.well-known/oauth-protected-resource'
@@ -187,6 +197,7 @@ export interface FileRouteTypes {
     | '/create'
     | '/demo'
     | '/mcp'
+    | '/pricing'
     | '/reset-password'
     | '/spotify'
     | '/.well-known/oauth-protected-resource'
@@ -205,6 +216,7 @@ export interface FileRouteTypes {
     | '/create'
     | '/demo'
     | '/mcp'
+    | '/pricing'
     | '/reset-password'
     | '/spotify'
     | '/.well-known/oauth-protected-resource'
@@ -224,6 +236,7 @@ export interface RootRouteChildren {
   CreateRoute: typeof CreateRoute
   DemoRoute: typeof DemoRoute
   McpRoute: typeof McpRoute
+  PricingRoute: typeof PricingRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SpotifyRoute: typeof SpotifyRoute
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
@@ -272,6 +285,13 @@ declare module '@tanstack/react-router' {
       path: '/mcp'
       fullPath: '/mcp'
       preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -375,6 +395,7 @@ const rootRouteChildren: RootRouteChildren = {
   CreateRoute: CreateRoute,
   DemoRoute: DemoRoute,
   McpRoute: McpRoute,
+  PricingRoute: PricingRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SpotifyRoute: SpotifyRoute,
   Char91DotwellKnownChar93OauthProtectedResourceRoute:

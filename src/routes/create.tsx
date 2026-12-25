@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SunoStudio } from "@/components/studio/SunoStudio";
 import { Disclaimer } from "@/components/Brand";
+import { CreditsPanel } from "@/components/CreditsPanel";
 
 export const Route = createFileRoute("/create")({
   head: () => ({
@@ -28,6 +29,7 @@ function Create() {
           length and intensity — original music composed instantly in your browser.
         </p>
       </header>
+      <CreditsPanel />
       <SunoStudio />
       <Disclaimer />
     </div>

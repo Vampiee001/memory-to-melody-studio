@@ -1,0 +1,27 @@
+# Alternative host. Current build targets Cloudflare (free, recommended) —
+# switch nitro preset to node-server before using Render. See OWN-WEBSITE.md
+services:
+  - type: web
+    name: memory-to-melody
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build
+    startCommand: node .output/server/index.mjs
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Set values in Render dashboard only — never commit secrets:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: LOVABLE_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
