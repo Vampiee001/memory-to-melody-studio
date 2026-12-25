@@ -53,7 +53,7 @@ export const writeSong = createServerFn({ method: "POST" })
       .select("*")
       .eq("project_id", p.id)
       .order("position");
-    const writer = writers["lovable-ai"];
+    const writer = writers["direct-ai"];
     if (!writer.isConfigured())
       return { ok: false as const, error: "No AI writing provider is configured. See Settings." };
 
@@ -125,7 +125,7 @@ export const generateAudio = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { musicProviders, ProviderError } = await import("@/lib/providers.server");
     const sb = context.supabase;
-    const provider = musicProviders["lovable-lyria"];
+    const provider = musicProviders["mureka-music"];
     if (!provider.isConfigured())
       return { ok: false as const, error: "No music provider configured." };
     // Atomic claim so double clicks don't bill twice.
@@ -246,7 +246,7 @@ export const generateBeat = createServerFn({ method: "POST" })
   .inputValidator((d: { projectId: string }) => d)
   .handler(async ({ data, context }) => {
     const { beatProviders, ProviderError } = await import("@/lib/providers.server");
-    const provider = beatProviders["lovable-lyria-beat"];
+    const provider = beatProviders["mureka-beat"];
     if (!provider.isConfigured())
       return {
         ok: false as const,
@@ -303,7 +303,7 @@ export const generateCover = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { coverProviders, ProviderError } = await import("@/lib/providers.server");
-    const provider = coverProviders["lovable-image"];
+    const provider = coverProviders["direct-image"];
     if (!provider.isConfigured())
       return { ok: false as const, error: "No image-generation provider is configured." };
     const sb = context.supabase;

@@ -2,7 +2,6 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -70,8 +69,13 @@ function AuthPage() {
   }
 
   async function google() {
-    const r = await lovable.auth.signInWithOAuth("google", { redirect_uri: nextUrl() });
-    if (r.error) toast.error("Google sign-in failed. Please try again.");
+    // Direct Supabase Google OAuth. Enable Google provider + redirect URLs
+    // in your own Supabase dashboard (Authentication > Providers > Google).
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: nextUrl() },
+    });
+    if (error) toast.error("Google sign-in failed. Please try again.");
   }
 
   return (

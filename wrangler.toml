@@ -1,0 +1,10 @@
+# Cloudflare Worker for MemoryMelody (Nitro build output in .output/).
+# Deploy: npm run build && npx wrangler deploy
+# Secrets are set in the Cloudflare dashboard / `wrangler secret put NAME` — never here.
+name = "memory-to-melody"
+main = ".output/server/index.mjs"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = ".output/public"

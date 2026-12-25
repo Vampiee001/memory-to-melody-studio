@@ -14,17 +14,7 @@ Core flow:
 
 Technical: use the platform's default stack. Implement a working front end and data model. Use real functionality where available; clearly label integrations requiring external API keys/partner access rather than faking them. Keep UI cohesive and polished. The main CTA should lead through the flow. Include a disclaimer that AI-generated content rights depend on the provider's terms and that the user must verify ownership/permissions before commercial distribution.
 
-This project was built with [Lovable](https://lovable.dev).
-
-**Live app**: https://memory-to-melody-studio.lovable.app
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/19765ae4-f18c-4242-98b9-fbc04e391230).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+MemoryMelody is Lovable-independent: GitHub code, Cloudflare hosting, direct AI provider keys, offline songwriter fallback. See OWN-WEBSITE.md.
 
 ## Development
 
