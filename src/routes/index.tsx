@@ -49,6 +49,9 @@ function Home() {
             <Button asChild variant="hero" size="lg" className="h-auto min-h-12 w-full whitespace-normal py-3 sm:w-auto">
               <Link to={user ? "/studio/new" : "/auth"}><Sparkles /> Create a song from your memories</Link>
             </Button>
+            <Button asChild variant="gold" size="lg">
+              <Link to="/create"><Music2 /> Create instantly — song or instrumental</Link>
+            </Button>
             <Button asChild variant="outline" size="lg">
               <Link to="/demo">Hear the demo project</Link>
             </Button>
