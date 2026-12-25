@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { checklistForProject, isReleaseReady, type ReleaseMeta } from "@/lib/release";
 import { musicDirection } from "./music-direction";
+import { paidSingerBillingReady } from "./paid-singer";
 
 export const getIntegrationStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -416,7 +417,7 @@ export const masterWithService = createServerFn({ method: "POST" })
 export const getArabicSingerStatus = createServerFn({ method: "GET" }).handler(async () => {
   const { arabicSingerProviders } = await import("@/lib/providers.server");
   const p = arabicSingerProviders["mureka-arabic-singer"];
-  return { configured: p.isConfigured(), label: p.label };
+  return { configured: p.isConfigured() && paidSingerBillingReady(), label: p.label };
 });
 
 /** Full Arabic singer via Mureka. Auth required so nobody can spend the API balance anonymously. */
@@ -435,6 +436,8 @@ export const generateArabicSong = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { arabicSingerProviders, ProviderError } = await import("@/lib/providers.server");
     const p = arabicSingerProviders["mureka-arabic-singer"];
+    if (!paidSingerBillingReady())
+      return { ok: false as const, setupNeeded: true, error: "Full Arabic Singer needs server-verified account credits. Paid singing is not enabled; device-only demo credits cannot authorize it." };
     if (!p.isConfigured())
       return {
         ok: false as const,

@@ -40,9 +40,10 @@ export function CreditsPanel() {
   const text = `🎵 Make a song from your memories with MemoryMelody — you get ${FRIEND_WELCOME} free credits with my invite: ${link}`;
   return (
     <section className="surface space-y-4 p-6" aria-label="Credits and invites">
+      <p className="rounded-xl border border-warning/40 p-3 text-sm text-warning">Device-only preview demo: these are not purchased or verified account credits. Referral rewards and paid singing are not live.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Coins className="size-6 text-gold" />
-        <h2 className="text-2xl font-semibold">{s.balance} credits</h2>
+        <h2 className="text-2xl font-semibold">{s.balance} demo credits</h2>
         <Badge variant="outline" className="border-gold text-gold">
           {Math.max(0, FREE_DAILY_SONGS - s.freeUsed)} free previews left today
         </Badge>

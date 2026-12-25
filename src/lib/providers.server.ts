@@ -70,8 +70,6 @@ const lovableWriter: SongWriterProvider = {
   supportsVideo: false,
   isConfigured: () => !!process.env["LOVABLE_API_KEY"],
   async writeSong(b) {
-    const key = process.env["LOVABLE_API_KEY"];
-    if (!key) throw new ProviderError(503, "No AI writing provider is configured.");
     const instructions = `You are a warm, skilled songwriter. Write ORIGINAL lyrics only — never quote or imitate existing songs or real artists.
 Base everything strictly on the user's own context and the photos provided. Do not invent claims about videos; you only receive their file names.
 Return:
@@ -117,10 +115,7 @@ Return:
         if (event.type === "response.output_text.delta") output += event.delta;
         if (event.type === "response.refusal.delta")
           throw new ProviderError(403, "The provider declined this songwriting request.");
-        if (
-          (event.type as string) === "response.failed" ||
-          (event.type as string) === "response.incomplete"
-        )
+        if (event.type === "response.incomplete")
           throw new ProviderError(
             502,
             "The provider could not finish this song. Your saved draft is unchanged.",
@@ -159,8 +154,6 @@ const lyria: MusicProvider = {
   label: "Lovable AI music (Google Lyria)",
   isConfigured: () => !!process.env["LOVABLE_API_KEY"],
   async compose({ prompt, lyrics, lengthSec, vocal }) {
-    const key = process.env["LOVABLE_API_KEY"];
-    if (!key) throw new ProviderError(503, "No music provider is configured.");
     const model = lengthSec <= 30 ? "google/lyria-3-clip-preview" : "google/lyria-3-pro-preview";
     const instrumental = vocal === "Instrumental";
     const text = `${prompt}\n${lengthSec > 30 ? `Duration: about ${lengthSec} seconds.\n` : ""}${
