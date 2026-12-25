@@ -9,6 +9,9 @@ import {
   Share2,
   Trash2,
   Disc3,
+  ThumbsUp,
+  ThumbsDown,
+  CopyPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -19,11 +22,13 @@ import { Input } from "@/components/ui/input";
 import {
   STYLES,
   MOODS,
+  QUALITIES,
   renderTrack,
   draftLyrics,
   suggestTitle,
   type Style,
   type Mood,
+  type Quality,
   type TrackSpec,
 } from "@/lib/generative";
 
@@ -31,6 +36,8 @@ interface Creation extends TrackSpec {
   id: string;
   createdAt: number;
   peaks: number[];
+  rating?: 1 | -1;
+  sections?: string[];
 }
 const KEY = "memorymelody-creations-v1";
 const load = (): Creation[] => {
@@ -52,26 +59,31 @@ export function SunoStudio() {
   const [customLyrics, setCustomLyrics] = useState(false);
   const [lyrics, setLyrics] = useState("");
   const [title, setTitle] = useState("");
+  const [quality, setQuality] = useState<Quality>("Studio");
   const [busy, setBusy] = useState(0); // 0 idle, else progress 0..1
   const [library, setLibrary] = useState<Creation[]>([]);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const urls = useRef<Map<string, string>>(new Map());
+  const libraryRef = useRef<Creation[]>([]);
 
   useEffect(() => {
-    setLibrary(load());
+    const initial = load();
+    libraryRef.current = initial;
+    setLibrary(initial);
   }, []);
   const save = (list: Creation[]) => {
+    libraryRef.current = list;
     setLibrary(list);
     localStorage.setItem(KEY, JSON.stringify(list.slice(0, 50)));
   };
 
-  async function generate(variationOf?: Creation) {
+  async function generate(variationOf?: Creation, steerSeed?: number) {
     const base: TrackSpec = variationOf
       ? {
           ...variationOf,
-          seed: Math.floor(Math.random() * 1e9),
-          title: variationOf.title + " (variation)",
+          seed: steerSeed ?? Math.floor(Math.random() * 1e9),
+          title: variationOf.title.replace(/ \(variation\)$/, "") + " (variation)",
         }
       : {
           title: title.trim() || suggestTitle(prompt),
@@ -88,6 +100,7 @@ export function SunoStudio() {
               ? lyrics
               : draftLyrics(prompt, mood),
           seed: Math.floor(Math.random() * 1e9),
+          quality,
         };
     setBusy(0.05);
     try {
@@ -97,9 +110,10 @@ export function SunoStudio() {
         id: crypto.randomUUID(),
         createdAt: Date.now(),
         peaks: r.peaks,
+        sections: r.sections.map((x) => x.name),
       };
       urls.current.set(c.id, URL.createObjectURL(r.blob));
-      save([c, ...library]);
+      save([c, ...libraryRef.current]);
       toast.success("Your track is ready — press play 🎵");
       void play(c);
     } catch {
@@ -107,6 +121,15 @@ export function SunoStudio() {
     } finally {
       setBusy(0);
     }
+  }
+
+  async function generateAB() {
+    await generate();
+    await generate();
+    toast.success("A/B variations ready — thumbs-up the one you love 👍");
+  }
+  function rate(c: Creation, rating: 1 | -1) {
+    save(libraryRef.current.map((x) => (x.id === c.id ? { ...x, rating } : x)));
   }
 
   async function blobUrl(c: Creation): Promise<string> {
@@ -291,16 +314,39 @@ export function SunoStudio() {
         >
           <Sparkles /> {busy > 0 ? `Composing… ${Math.round(busy * 100)}%` : "Generate"}
         </Button>
+        <div>
+          <p className="mb-2 text-sm font-medium">Quality</p>
+          <div className="flex flex-wrap gap-2">
+            {QUALITIES.map((q) => (
+              <button key={q} className={chip(quality === q)} onClick={() => setQuality(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Studio = full arrangement, reverb &amp; mastering. Cinematic = longer reverb, bigger
+            dynamics. Draft = faster, simpler.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="lg"
+          className="w-full"
+          disabled={busy > 0}
+          onClick={() => void generateAB()}
+        >
+          <CopyPlus /> Generate A/B variations
+        </Button>
         {busy > 0 && (
           <div className="h-2 overflow-hidden rounded-full bg-muted">
             <div className="h-full bg-gold transition-all" style={{ width: `${busy * 100}%` }} />
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          Real original music composed instantly in your browser from your prompt — melody, chords,
-          bass &amp; drums, free, no credits. Song mode adds a guide vocal-line + full lyrics.
-          Studio singing vocals need an external music API key (adapter ready, server-side only) —
-          we never fake a singer.
+          Real original song composed instantly in your browser — intro, verse, pre-chorus, chorus
+          hook, bridge &amp; outro with style drums, bass, reverb and mastering, free, no credits.
+          Song mode adds a warm guide vocal-line + full structured lyrics. Studio singing vocals
+          need an external music API key (adapter ready, server-side only) — we never fake a singer.
         </p>
       </section>
 
@@ -321,7 +367,7 @@ export function SunoStudio() {
                 <h3 className="text-lg font-semibold">{c.title}</h3>
                 <p className="text-sm capitalize text-muted-foreground">
                   {c.style} · {c.mood} · {c.tempo} BPM · {c.durationSec}s
-                  {c.instrumental ? " · instrumental" : ""}
+                  {c.instrumental ? " · instrumental" : ""} · {c.quality ?? "Studio"}
                 </p>
               </div>
               <Button
@@ -342,6 +388,9 @@ export function SunoStudio() {
                 />
               ))}
             </div>
+            {c.sections && (
+              <p className="text-xs text-muted-foreground">{c.sections.join(" → ")}</p>
+            )}
             <p className="line-clamp-2 text-sm text-muted-foreground">“{c.prompt}”</p>
             {c.lyrics && (
               <details>
@@ -363,6 +412,32 @@ export function SunoStudio() {
               >
                 <RefreshCw /> Remix variation
               </Button>
+              <Button
+                variant={c.rating === 1 ? "gold" : "outline"}
+                size="sm"
+                aria-label={`Love ${c.title}`}
+                onClick={() => rate(c, 1)}
+              >
+                <ThumbsUp />
+              </Button>
+              <Button
+                variant={c.rating === -1 ? "gold" : "outline"}
+                size="sm"
+                aria-label={`Not for me ${c.title}`}
+                onClick={() => rate(c, -1)}
+              >
+                <ThumbsDown />
+              </Button>
+              {c.rating === 1 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy > 0}
+                  onClick={() => void generate(c, c.seed + 1)}
+                >
+                  <Sparkles /> More like this
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={() => void share(c)}>
                 <Share2 /> Share lyrics
               </Button>
@@ -370,7 +445,7 @@ export function SunoStudio() {
                 variant="ghost"
                 size="sm"
                 aria-label={`Delete ${c.title}`}
-                onClick={() => save(library.filter((x) => x.id !== c.id))}
+                onClick={() => save(libraryRef.current.filter((x) => x.id !== c.id))}
               >
                 <Trash2 />
               </Button>
