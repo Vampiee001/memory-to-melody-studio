@@ -49,6 +49,9 @@ import {
 import { useCredits } from "@/components/CreditsPanel";
 import { Link } from "@tanstack/react-router";
 import { getArabicSingerStatus, generateArabicSong } from "@/lib/songs.functions";
+import { ViralSharePanel } from "@/components/studio/ViralSharePanel";
+import { DailyExampleSection } from "@/components/DailyExample";
+import { OCCASIONS } from "@/lib/viral-share";
 
 interface Creation extends TrackSpec {
   id: string;
@@ -59,6 +62,8 @@ interface Creation extends TrackSpec {
   preview?: boolean;
   externalUrl?: string;
   singer?: string;
+  recipient?: string | undefined;
+  occasion?: string;
 }
 const KEY = "memorymelody-creations-v1";
 const load = (): Creation[] => {
@@ -95,6 +100,8 @@ export function SunoStudio() {
   const [customLyrics, setCustomLyrics] = useState(false);
   const [lyrics, setLyrics] = useState("");
   const [title, setTitle] = useState("");
+  const [recipient, setRecipient] = useState("");
+  const [occasion, setOccasion] = useState<string>("Birthday");
   const [quality, setQuality] = useState<Quality>("Studio");
   const [busy, setBusy] = useState(0); // 0 idle, else progress 0..1
   const [library, setLibrary] = useState<Creation[]>([]);
@@ -181,6 +188,8 @@ export function SunoStudio() {
                   (_, i) => 0.35 + 0.5 * Math.abs(Math.sin(i * 1.7)),
                 ),
                 preview: !isFullSong(base.durationSec),
+                recipient: recipient.trim() || undefined,
+                occasion,
                 externalUrl: res.url,
                 singer: `Full Arabic Singer (${vocalGender})`,
               };
@@ -205,6 +214,8 @@ export function SunoStudio() {
         peaks: r.peaks,
         sections: r.sections.map((x) => x.name),
         preview: !isFullSong(base.durationSec),
+        recipient: recipient.trim() || undefined,
+        occasion,
       };
       urls.current.set(c.id, URL.createObjectURL(r.blob));
       save([c, ...libraryRef.current]);
@@ -280,6 +291,18 @@ export function SunoStudio() {
     `rounded-full border px-3 py-1.5 text-sm transition ${active ? "border-gold bg-gold/15 text-gold" : "border-border text-muted-foreground hover:border-gold/50"}`;
 
   return (
+    <div className="space-y-6">
+      <DailyExampleSection
+        onUsePrompt={(ex) => {
+          setPrompt(ex.prompt);
+          setRecipient(ex.recipient);
+          setOccasion(ex.occasion);
+          if ((STYLES as readonly string[]).includes(ex.style)) setStyle(ex.style as Style);
+          if ((MOODS as readonly string[]).includes(ex.mood)) setMood(ex.mood as Mood);
+          setLanguage(ex.language.startsWith("Arabic") ? "ar" : "en");
+          toast.success("Today's example loaded — hit Generate, then share the card");
+        }}
+      />
     <div className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
       <audio ref={audioRef} onEnded={() => setPlayingId(null)} className="hidden" />
       <section className="surface space-y-5 p-6" aria-label="Create">
@@ -502,6 +525,26 @@ export function SunoStudio() {
           </div>
         )}
 
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Input
+            value={recipient}
+            onChange={(e) => setRecipient(e.target.value)}
+            placeholder="For whom? e.g. Amma, my wife, Ahmed"
+            aria-label="Recipient"
+          />
+          <select
+            value={occasion}
+            onChange={(e) => setOccasion(e.target.value)}
+            aria-label="Occasion"
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+          >
+            {OCCASIONS.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </div>
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -669,9 +712,11 @@ export function SunoStudio() {
                 <Trash2 />
               </Button>
             </div>
+            <ViralSharePanel song={c} />
           </article>
         ))}
       </section>
+    </div>
     </div>
   );
 }

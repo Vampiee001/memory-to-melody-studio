@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Disclaimer, Wave } from "@/components/Brand";
 import { PricingSection, MonetizationSection } from "@/components/CreditsPanel";
+import { DailyExampleSection } from "@/components/DailyExample";
 import { projectsQuery, deleteProject, STAGE_LABEL, DEMO_PROJECT, type Project } from "@/lib/projects";
 import { DISTRIBUTION_LABELS, type DistributionStatus } from "@/lib/release";
 import { useWebMCP } from "use-webmcp-tool";
@@ -61,6 +62,7 @@ function Home() {
       </section>
 
       {loading ? null : user ? <Library /> : <HowItWorks />}
+      <DailyExampleSection />
       <PricingSection />
       <MonetizationSection />
       <Disclaimer />
